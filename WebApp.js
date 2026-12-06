@@ -1254,8 +1254,8 @@ function parsePastedTransactions_(rawText, defaultWho, defaultType, skipZeroAdmi
   var firstCols = splitDelimitedLine_(lines[0], delim);
   var lowerFirst = firstCols.map(function(c) { return c.toLowerCase(); });
   var hasHeader = lowerFirst.some(function(c) {
-    return c.indexOf('scheme') !== -1 || c.indexOf('symbol') !== -1 || c.indexOf('script') !== -1 ||
-           c.indexOf('trade date') !== -1 || c.indexOf('nav') !== -1 || c.indexOf('units') !== -1 ||
+    return c.indexOf('scheme') !== -1 || c.indexOf('company') !== -1 || c.indexOf('symbol') !== -1 || c.indexOf('script') !== -1 ||
+           c.indexOf('trade date') !== -1 || c.indexOf('transaction date') !== -1 || c.indexOf('nav') !== -1 || c.indexOf('units') !== -1 ||
            c.indexOf('quantity') !== -1 || c.indexOf('qty') !== -1 || c === 'date' || c === 'who';
   });
 
@@ -1265,18 +1265,18 @@ function parsePastedTransactions_(rawText, defaultWho, defaultType, skipZeroAdmi
 
   if (hasHeader) {
     startIdx = 1;
-    colMap = { who: -1, type: -1, scheme: -1, desc: -1, date: -1, nav: -1, units: -1, amount: -1, charges: -1 };
+    colMap = { who: -1, type: -1, scheme: -1, desc: -1, date: -1, nav: -1, units: -1, amount: -1, chargesCols: [] };
     for (var h = 0; h < lowerFirst.length; h++) {
-      var hc = lowerFirst[h];
+      var hc = lowerFirst[h].trim();
       if (colMap.who === -1 && (hc === 'who' || hc.indexOf('investor') !== -1 || hc.indexOf('member') !== -1 || hc.indexOf('client') !== -1)) colMap.who = h;
-      else if (colMap.type === -1 && (hc === 'type' || hc.indexOf('asset') !== -1 || hc.indexOf('segment') !== -1)) colMap.type = h;
-      else if (colMap.scheme === -1 && (hc.indexOf('scheme') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('instrument') !== -1)) colMap.scheme = h;
-      else if (colMap.desc === -1 && (hc.indexOf('desc') !== -1 || hc.indexOf('transaction type') !== -1 || hc.indexOf('trade type') !== -1 || hc.indexOf('action') !== -1 || hc.indexOf('buy/sell') !== -1 || hc.indexOf('side') !== -1 || hc.indexOf('particular') !== -1 || hc.indexOf('narration') !== -1)) colMap.desc = h;
       else if (colMap.date === -1 && (hc.indexOf('date') !== -1)) colMap.date = h;
+      else if (colMap.scheme === -1 && (hc.indexOf('scheme') !== -1 || hc.indexOf('company') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('instrument') !== -1 || hc === 'name')) colMap.scheme = h;
+      else if (colMap.type === -1 && (hc === 'type' || hc.indexOf('asset') !== -1 || hc.indexOf('segment') !== -1)) colMap.type = h;
+      else if (colMap.desc === -1 && (hc.indexOf('desc') !== -1 || hc.indexOf('transaction type') !== -1 || hc.indexOf('trade type') !== -1 || /\baction\b/.test(hc) || hc.indexOf('buy/sell') !== -1 || hc.indexOf('side') !== -1 || hc.indexOf('particular') !== -1 || hc.indexOf('narration') !== -1 || hc.indexOf('remark') !== -1)) colMap.desc = h;
       else if (colMap.nav === -1 && (hc.indexOf('nav') !== -1 || hc.indexOf('price') !== -1 || hc.indexOf('rate') !== -1)) colMap.nav = h;
       else if (colMap.units === -1 && (hc.indexOf('unit') !== -1 || hc.indexOf('qty') !== -1 || hc.indexOf('quantity') !== -1)) colMap.units = h;
       else if (colMap.amount === -1 && (hc.indexOf('amount') !== -1 || hc.indexOf('value') !== -1 || hc.indexOf('net total') !== -1 || hc.indexOf('total') !== -1)) colMap.amount = h;
-      else if (colMap.charges === -1 && (hc.indexOf('charge') !== -1 || hc.indexOf('brokerage') !== -1 || hc.indexOf('stt') !== -1 || hc.indexOf('stamp') !== -1 || hc.indexOf('fee') !== -1)) colMap.charges = h;
+      else if (hc.indexOf('charge') !== -1 || hc.indexOf('brokerage') !== -1 || hc.indexOf('tax') !== -1 || hc.indexOf('stt') !== -1 || hc.indexOf('stamp') !== -1 || hc.indexOf('fee') !== -1 || hc.indexOf('gst') !== -1 || hc.indexOf('levy') !== -1) colMap.chargesCols.push(h);
     }
     detectedFormat = 'Header-Mapped (' + (delim === '\t' ? 'Tab/Excel' : delim === '|' ? 'Pipe' : 'CSV') + ')';
   }
@@ -1298,14 +1298,28 @@ function parsePastedTransactions_(rawText, defaultWho, defaultType, skipZeroAdmi
 
     if (colMap) {
       if (colMap.who >= 0 && cols[colMap.who]) who = cols[colMap.who].toUpperCase();
-      if (colMap.type >= 0 && cols[colMap.type]) type = knownType[cols[colMap.type].toLowerCase()] || cols[colMap.type];
       if (colMap.scheme >= 0) scheme = cols[colMap.scheme] || '';
       if (colMap.desc >= 0) desc = cols[colMap.desc] || '';
+      if (colMap.type >= 0 && cols[colMap.type]) {
+        var rawTypeVal = cols[colMap.type].trim();
+        var lTypeVal = rawTypeVal.toLowerCase();
+        if (knownType[lTypeVal]) {
+          type = knownType[lTypeVal];
+        } else if (/^(buy|sell|b|s|purchase|redemp|sip|switch|credit|debit|dividend|bonus|split)/i.test(lTypeVal)) {
+          desc = (lTypeVal === 'b') ? 'Buy' : (lTypeVal === 's' ? 'Sell' : rawTypeVal);
+        }
+      }
       if (colMap.date >= 0) dateObj = parseFlexibleTxDate_(cols[colMap.date]);
       if (colMap.nav >= 0) nav = parseCleanNum_(cols[colMap.nav]);
       if (colMap.units >= 0) units = parseCleanNum_(cols[colMap.units]);
       if (colMap.amount >= 0) amount = parseCleanNum_(cols[colMap.amount]);
-      if (colMap.charges >= 0) charges = parseCleanNum_(cols[colMap.charges]);
+      if (colMap.chargesCols && colMap.chargesCols.length) {
+        var sumCh = 0;
+        for (var chIdx = 0; chIdx < colMap.chargesCols.length; chIdx++) {
+          sumCh += Math.abs(parseCleanNum_(cols[colMap.chargesCols[chIdx]]));
+        }
+        charges = parseFloat(sumCh.toFixed(2));
+      }
     } else if (cols.length >= 7 && knownWho[cols[0].toUpperCase()] && knownType[cols[1].toLowerCase()]) {
       // Exact 9-column Transection sheet row pasted without header
       detectedFormat = 'Transection Sheet Format';
