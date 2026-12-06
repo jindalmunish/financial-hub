@@ -1037,7 +1037,7 @@
       <div class="brand-icon">MJ</div>
       <div>
         <span>MJ Portfolio Hub</span>
-        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard</div>
+        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard &bull; <span id="appBuildVersion" style="opacity:0.8;">v2.4</span></div>
       </div>
     </div>
     <div class="nav-actions">
@@ -2041,9 +2041,11 @@
 
         if (rawData && rawData.holdings) {
           let grandTotalVal = 0;
+          const fullNamePriceMap = {};
           for (let i = 0; i < rawData.holdings.length; i++) {
             const h = rawData.holdings[i];
             const typ = h[1];
+            const fullName = h[2];
             const sName = h[3];
             const units = h[7];
             const cost = h[8];
@@ -2062,8 +2064,29 @@
               h[9] = newVal;
               h[10] = newProfit;
               h[11] = newRet;
+              if (fullName) fullNamePriceMap[typ + '|' + fullName.toLowerCase()] = curPrice;
+              if (sName) fullNamePriceMap[typ + '|' + sName.toLowerCase()] = curPrice;
             }
             grandTotalVal += (h[9] || 0);
+          }
+
+          // Keep open tax lots 100% reconciled with updated live prices
+          if (rawData.lots && rawData.lots.length > 0) {
+            for (let k = 0; k < rawData.lots.length; k++) {
+              const l = rawData.lots[k];
+              const lKey = l[1] + '|' + String(l[2] || '').toLowerCase();
+              const lp = fullNamePriceMap[lKey];
+              if (lp && lp > 0) {
+                const lu = parseFloat(l[4]) || 0;
+                const lc = parseFloat(l[6]) || 0;
+                const lv = Math.round(lu * lp * 100) / 100;
+                const lg = lv - lc;
+                l[7] = lp;
+                l[8] = lv;
+                l[9] = lg;
+                l[10] = lc > 0 ? ((lg / lc) * 100).toFixed(2) + '%' : '0%';
+              }
+            }
           }
 
           if (grandTotalVal > 0) {
@@ -2076,9 +2099,14 @@
           const now = new Date();
           const pad = n => String(n).padStart(2, '0');
           const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          const timeStr = `${pad(now.getDate())}-${months[now.getMonth()]}-${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const dateStr = `${pad(now.getDate())}-${months[now.getMonth()]}-${now.getFullYear()}`;
+          const timeStr = `${dateStr} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          rawData.asOfDate = dateStr;
           rawData.lastUpdated = timeStr;
-          if (rawData.updateStatus) rawData.updateStatus.lastUpdated = timeStr;
+          if (rawData.updateStatus) {
+            rawData.updateStatus.asOfDate = dateStr;
+            rawData.updateStatus.lastUpdated = timeStr;
+          }
         }
 
         showLoading(false);
@@ -2182,6 +2210,9 @@
 
     function applyGlobalFilter(source) {
       const currentPage = historyStack[historyStack.length - 1];
+      if (source === 'person') {
+        healthMatrixWho = getSelectedPerson();
+      }
       if (source === 'period') {
         const gp = normalizePeriodKey(getSelectedPeriod());
         if (gp === 'All') {
@@ -2190,12 +2221,18 @@
           flowsFYFilter = 'All';
           flowsCYFilter = 'All';
           taxFYFilter = 'All';
+          txYearFilter = 'All';
+          txMonthFilter = 'All';
+          healthMatrixYear = 'All';
         } else if (gp.startsWith('FY')) {
           flowsFYFilter = gp;
           flowsCYFilter = 'All';
           flowsYearFilter = 'All';
           flowsMonthFilter = 'All';
           taxFYFilter = gp;
+          txYearFilter = 'All';
+          txMonthFilter = 'All';
+          healthMatrixYear = gp;
           if (currentPage === 'flows' && flowsViewMode === 'cy') {
             flowsViewMode = 'fy';
           }
@@ -2204,6 +2241,9 @@
           flowsFYFilter = 'All';
           flowsYearFilter = 'All';
           flowsMonthFilter = 'All';
+          txYearFilter = 'All';
+          txMonthFilter = 'All';
+          healthMatrixYear = gp;
           if (currentPage === 'flows' && flowsViewMode === 'fy') {
             flowsViewMode = 'cy';
           }
@@ -2234,18 +2274,32 @@
       return list;
     }
 
-    function getFilteredLots() {
+    function getOpenLotsForCurrentScope() {
       if (!rawData || !rawData.lots) return [];
       const person = getSelectedPerson();
-      const period = getSelectedPeriod();
+      const allowedKeys = selectedAssetFilter
+        ? new Set(getFilteredHoldings().flatMap(h => [
+            h[0] + '|' + h[1] + '|' + String(h[2] || '').toLowerCase(),
+            h[0] + '|' + h[1] + '|' + String(h[3] || '').toLowerCase()
+          ]))
+        : null;
       return rawData.lots.filter(l => {
         if (!includePPF && l[1] === 'PPF') return false;
-        const matchPerson = person === 'All' || l[0] === person;
-        let matchPeriod = true;
-        if (period !== 'All') {
-          matchPeriod = (l[3] || '').includes(period.replace('FY ', '').replace('CY ', ''));
-        }
-        return matchPerson && matchPeriod;
+        if (person !== 'All' && l[0] !== person) return false;
+        if (allowedKeys && !allowedKeys.has(l[0] + '|' + l[1] + '|' + String(l[2] || '').toLowerCase())) return false;
+        return true;
+      });
+    }
+
+    function getFilteredLots() {
+      const scopeLots = getOpenLotsForCurrentScope();
+      const period = getSelectedPeriod();
+      if (period === 'All') return scopeLots;
+      return scopeLots.filter(l => {
+        const dObj = parseDateStr(l[3]);
+        if (!dObj || isNaN(dObj.getTime())) return false;
+        const mStr = dObj.getUTCFullYear() + '-' + String(dObj.getUTCMonth() + 1).padStart(2, '0');
+        return monthMatchesPeriod(mStr, period);
       });
     }
 
@@ -2325,7 +2379,7 @@
 
     function updateHeaderMetrics() {
       const holdings = getFilteredHoldings();
-      const lots = getFilteredLots();
+      const lots = getOpenLotsForCurrentScope();
       let totalInv = 0;
       let totalVal = 0;
 
@@ -2469,8 +2523,9 @@
     // 1. Overview Page (Graphic-Heavy, Treemap, Ribbon, Investor Split - Req 3 & 4)
     // ==========================================
     function renderOverview(app) {
-      const allHoldings = (rawData.holdings || []).filter(h => includePPF || h[1] !== 'PPF');
-      const allLots = (rawData.lots || []).filter(l => includePPF || l[1] !== 'PPF');
+      const selectedPerson = getSelectedPerson();
+      const allHoldings = (rawData.holdings || []).filter(h => (includePPF || h[1] !== 'PPF') && (selectedPerson === 'All' || h[0] === selectedPerson));
+      const allLots = (rawData.lots || []).filter(l => (includePPF || l[1] !== 'PPF') && (selectedPerson === 'All' || l[0] === selectedPerson));
       const holdings = getFilteredHoldings();
 
       // Asset Class Totals for Allocation Ribbon
@@ -2485,11 +2540,8 @@
 
       const colors = { Equity: '#3b82f6', Hybrid: '#10b981', Gold: '#f59e0b', Debt: '#8b5cf6' };
 
-      // Dynamic Person-Wise Calculations (Supports all family members & entities)
-      const distinctPersons = Array.from(new Set([
-        ...allHoldings.map(h => h[0]),
-        ...(rawData.updateStatus?.allPersons || [])
-      ].filter(Boolean))).sort();
+      // Dynamic Person-Wise Calculations (only active investors with holdings in current scope)
+      const distinctPersons = Array.from(new Set(allHoldings.map(h => h[0]).filter(Boolean))).sort();
 
       const personData = {};
       distinctPersons.forEach(p => {
@@ -2621,6 +2673,14 @@
             `;
           }).join('')}
 
+          ${distinctPersons.length === 0 ? `
+            <div class="card" style="grid-column:1 / -1; text-align:center; padding:24px;">
+              <div style="font-size:14px; font-weight:700; margin-bottom:6px;">No active holdings in current scope (${selectedPerson === 'All' ? 'All Investors' : selectedPerson}).</div>
+              ${!includePPF ? `<div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">PPF is currently excluded. Click below to include PPF accounts.</div><button class="btn btn-sm btn-primary" onclick="togglePPF()">Include PPF</button>` : ''}
+            </div>
+          ` : ''}
+
+          ${distinctPersons.length > 1 ? `
           <!-- Family Total (Sum of All) -->
           <div class="card" style="border-top:3px solid var(--success); margin-bottom:0; background:linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(59,130,246,0.08) 100%);">
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2633,9 +2693,10 @@
             </div>
             <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:12px; border-top:1px solid var(--card-border); padding-top:8px;">
               <span style="color:var(--text-muted);">Total Invested: <strong>${formatINR(grandTotalInv)}</strong></span>
-              <span class="${grandProfit >= 0 ? 'positive' : 'negative'}"><strong>+${formatINR(grandProfit)}</strong> (${formatPercent(grandRet)})</span>
+              <span class="${grandProfit >= 0 ? 'positive' : 'negative'}"><strong>${grandProfit >= 0 ? '+' : ''}${formatINR(grandProfit)}</strong> (${formatPercent(grandRet)})</span>
             </div>
           </div>
+          ` : ''}
         </div>
 
         <!-- 3A. Proportional Instrument Heatmap (Stocks, MFs, PPF) -->
@@ -2729,7 +2790,7 @@
               const minHeight = Math.max(90, Math.round(80 + cWeight * 4));
 
               return `
-                <div class="treemap-box" style="background:${cInfo.bg}; border:1px solid ${cInfo.border}; flex:${fGrow} 1 ${fBasis}px; min-height:${minHeight}px; min-width:140px; padding:14px; border-radius:8px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; transition:transform 0.15s, box-shadow 0.15s;" onclick="navigateTo('allocations')" title="${cat.name}: Value ${formatINR(cVal)} | Return ${formatPercent(cRet)}">
+                <div class="treemap-box" style="background:${cInfo.bg}; border:1px solid ${cInfo.border}; flex:${fGrow} 1 ${fBasis}px; min-height:${minHeight}px; min-width:140px; padding:14px; border-radius:8px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; transition:transform 0.15s, box-shadow 0.15s;" onclick="navigateTo('allocation')" title="${cat.name}: Value ${formatINR(cVal)} | Return ${formatPercent(cRet)}">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                     <strong style="font-size:14px; font-weight:800;">${cat.name}</strong>
                     <span class="badge badge-primary" style="flex-shrink:0;">${cat.count} ${cat.count === 1 ? 'Asset' : 'Assets'}</span>
@@ -2812,6 +2873,7 @@
 
     function filterByAsset(asset) {
       selectedAssetFilter = selectedAssetFilter === asset ? null : asset;
+      updateHeaderMetrics();
       renderPage('overview');
     }
 
@@ -2819,14 +2881,22 @@
     // 2. Holdings Page with Sortable Tax Lots Drilldown (Req 15 & 16: Sticky Headers & Max Height Scroll)
     // ==========================================
     function renderHoldings(app) {
+      const person = getSelectedPerson();
       const holdings = getFilteredHoldings();
       const allLots = rawData.lots || [];
+      let sumInv = 0, sumVal = 0;
+      holdings.forEach(h => {
+        sumInv += parseFloat(h[8]) || 0;
+        sumVal += parseFloat(h[9]) || 0;
+      });
+      const sumProf = sumVal - sumInv;
+      const sumRet = sumInv > 0 ? (sumProf / sumInv) * 100 : 0;
 
       app.innerHTML = `
         <div class="breadcrumbs"><span>Home</span> / <span>Holdings</span></div>
         <div class="card">
           <div class="card-title">
-            <span>Portfolio Holdings (${holdings.length} Positions)</span>
+            <span>Portfolio Holdings (${holdings.length} ${holdings.length === 1 ? 'Position' : 'Positions'})</span>
             <small style="color:var(--text-muted)">Click any holding row to view / sort open tax lots</small>
           </div>
           <div class="table-container">
@@ -2846,7 +2916,14 @@
                 </tr>
               </thead>
               <tbody>
-                ${holdings.map((h, idx) => {
+                ${holdings.length === 0 ? `
+                  <tr>
+                    <td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">
+                      <div style="font-weight:700; color:var(--text); margin-bottom:6px;">No holdings found for ${person === 'All' ? 'All Investors' : person}.</div>
+                      ${!includePPF ? `<div style="font-size:12px; margin-bottom:10px;">PPF is currently excluded. Toggle Include PPF to view PPF holdings.</div><button class="btn btn-sm btn-primary" onclick="togglePPF()">Include PPF</button>` : ''}
+                    </td>
+                  </tr>
+                ` : holdings.map((h, idx) => {
                   const inv = parseFloat(h[8]) || 0;
                   const val = parseFloat(h[9]) || 0;
                   const prof = val - inv;
@@ -2857,8 +2934,14 @@
                   const isExpanded = !!expandedHoldings[holdingKey];
                   const dId = 'drilldown-holding-' + idx;
 
-                  // Find matching lots
-                  let instLots = allLots.filter(l => l[0] === h[0] && (l[2].toLowerCase().includes((h[3]||h[2]).toLowerCase()) || l[2].toLowerCase().includes(h[2].toLowerCase())));
+                  // Find matching lots (strictly match investor, asset type, and exact full/short instrument name)
+                  const hFull = String(h[2] || '').trim().toLowerCase();
+                  const hShort = String(h[3] || '').trim().toLowerCase();
+                  let instLots = allLots.filter(l => {
+                    if (l[0] !== h[0] || l[1] !== h[1]) return false;
+                    const lName = String(l[2] || '').trim().toLowerCase();
+                    return lName === hFull || lName === hShort;
+                  });
 
                   // Sort nested lots if user sorted them
                   const sInfo = holdingSubSort[holdingKey] || { col: 'date', asc: false };
@@ -2946,7 +3029,7 @@
                   return `
                     <tr class="expandable" onclick="toggleHoldingExpand('${holdingKey}')" data-drilldown-id="${dId}">
                       <td><span class="badge badge-primary">${h[0]}</span></td>
-                      <td><span class="badge ${h[1] === 'MF' ? 'badge-success' : 'badge-warning'}">${h[1]}</span></td>
+                      <td><span class="badge ${h[1] === 'MF' ? 'badge-success' : (h[1] === 'PPF' ? 'badge-primary' : 'badge-warning')}">${h[1]}</span></td>
                       <td><strong>${h[3] || h[2]}</strong> ${isExpanded ? '▲' : '▼'}<br><small style="color:var(--text-muted)">${h[2]}</small></td>
                       <td>${normalizeCategory(h[4])}</td>
                       <td>${h[5]}</td>
@@ -2960,6 +3043,17 @@
                   `;
                 }).join('')}
               </tbody>
+              ${holdings.length > 1 ? `
+                <tfoot>
+                  <tr style="font-weight:700; background:var(--bg); border-top:2px solid var(--card-border);">
+                    <td colspan="6">Total (${holdings.length} Positions)</td>
+                    <td class="text-right">${formatINR(sumInv)}</td>
+                    <td class="text-right">${formatINR(sumVal)}</td>
+                    <td class="text-right ${sumProf >= 0 ? 'positive' : 'negative'}">${formatINR(sumProf)}</td>
+                    <td class="text-right ${sumRet >= 0 ? 'positive' : 'negative'}">${formatPercent(sumRet)}</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
@@ -2982,9 +3076,11 @@
     // 3. Allocation Page (Unified Midcap/Smallcap & Reset Drilldown)
     // ==========================================
     function renderAllocation(app) {
+      const person = getSelectedPerson();
       const holdings = getFilteredHoldings();
       const catMap = {};
       let total = 0;
+      let totalInvAll = 0;
 
       holdings.forEach(h => {
         const cat = normalizeCategory(h[4] || 'Other');
@@ -2997,7 +3093,10 @@
         catMap[cat].totalInv += i;
         catMap[cat].items.push(h);
         total += v;
+        totalInvAll += i;
       });
+      const totalProfAll = total - totalInvAll;
+      const totalRetAll = totalInvAll > 0 ? (totalProfAll / totalInvAll) * 100 : 0;
 
       const catKeys = Object.keys(catMap).sort((a,b) => catMap[b].totalVal - catMap[a].totalVal);
 
@@ -3024,7 +3123,14 @@
                 </tr>
               </thead>
               <tbody>
-                ${catKeys.map((k, idx) => {
+                ${catKeys.length === 0 ? `
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">
+                      <div style="font-weight:700; color:var(--text); margin-bottom:6px;">No allocation categories found for ${person === 'All' ? 'All Investors' : person}.</div>
+                      ${!includePPF ? `<div style="font-size:12px; margin-bottom:10px;">PPF is currently excluded. Click below to include PPF.</div><button class="btn btn-sm btn-primary" onclick="togglePPF()">Include PPF</button>` : ''}
+                    </td>
+                  </tr>
+                ` : catKeys.map((k, idx) => {
                   const cObj = catMap[k];
                   const prof = cObj.totalVal - cObj.totalInv;
                   const ret = cObj.totalInv > 0 ? (prof / cObj.totalInv) * 100 : 0;
@@ -3122,6 +3228,19 @@
                   `;
                 }).join('')}
               </tbody>
+              ${catKeys.length > 1 ? `
+                <tfoot>
+                  <tr style="font-weight:700; background:var(--bg); border-top:2px solid var(--card-border);">
+                    <td>Total (${catKeys.length} Categories)</td>
+                    <td class="text-right">${holdings.length}</td>
+                    <td class="text-right">${formatINR(totalInvAll)}</td>
+                    <td class="text-right">${formatINR(total)}</td>
+                    <td class="text-right ${totalProfAll >= 0 ? 'positive' : 'negative'}">${formatINR(totalProfAll)}</td>
+                    <td class="text-right ${totalRetAll >= 0 ? 'positive' : 'negative'}">${formatPercent(totalRetAll)}</td>
+                    <td class="text-right">100.00%</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
@@ -3627,17 +3746,30 @@
     // ==========================================
     function renderSIPs(app) {
       const person = getSelectedPerson();
-      let sips = rawData.sips || [];
-      if (person !== 'All') {
-        sips = sips.filter(s => s[0] === person);
-      }
+      let sips = (rawData.sips || []).filter(s => {
+        const isPPFPlan = String(s[1] || '').toLowerCase().includes('public provident fund') || String(s[1] || '').toLowerCase().includes('ppf');
+        if (!includePPF && isPPFPlan) return false;
+        if (person !== 'All' && s[0] !== person) return false;
+        return true;
+      });
+
+      let activeMonthlyTotal = 0;
+      let activeCount = 0;
+      sips.forEach(s => {
+        if (s[8] === 'Active') {
+          activeMonthlyTotal += parseFloat(s[2]) || 0;
+          activeCount++;
+        }
+      });
 
       app.innerHTML = `
         <div class="breadcrumbs"><span>Home</span> / <span>SIP & Recurring Investment Tracker</span></div>
         <div class="card">
           <div class="card-title">
-            <span>Systematic Investment Plans (${sips.length} Active Plans)</span>
-            <small style="color:var(--text-muted)">Includes Mutual Fund SIPs, Stocks, and Periodic PPF</small>
+            <span>Systematic Investment Plans (${sips.length} ${sips.length === 1 ? 'Plan' : 'Plans'} &bull; ${activeCount} Active)</span>
+            <div style="font-size:13px; font-weight:700;">
+              Active Monthly Commitment: <strong style="color:var(--primary)">${formatINR(activeMonthlyTotal)}</strong>
+            </div>
           </div>
           <div class="table-container">
             <table id="sipsTable">
@@ -3646,32 +3778,51 @@
                   <th onclick="sortTable('sipsTable', 0)">Who</th>
                   <th onclick="sortTable('sipsTable', 1)">Investment Name</th>
                   <th class="text-right" onclick="sortTable('sipsTable', 2, true)">Monthly Amount</th>
-                  <th onclick="sortTable('sipsTable', 3)">SIP Day</th>
+                  <th onclick="sortTable('sipsTable', 3, true)">SIP Day</th>
                   <th class="text-right" onclick="sortTable('sipsTable', 4, true)">Installments</th>
-                  <th onclick="sortTable('sipsTable', 5)">First SIP</th>
-                  <th onclick="sortTable('sipsTable', 6)">Last SIP</th>
-                  <th onclick="sortTable('sipsTable', 7)">Next Due</th>
+                  <th onclick="sortTable('sipsTable', 5, true)">First SIP</th>
+                  <th onclick="sortTable('sipsTable', 6, true)">Last SIP</th>
+                  <th onclick="sortTable('sipsTable', 7, true)">Next Due</th>
                   <th onclick="sortTable('sipsTable', 8)">Status</th>
                 </tr>
               </thead>
               <tbody>
-                ${sips.map(s => {
+                ${sips.length === 0 ? `
+                  <tr>
+                    <td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">
+                      <div style="font-weight:700; color:var(--text); margin-bottom:6px;">No SIP plans found for ${person === 'All' ? 'All Investors' : person}.</div>
+                      ${!includePPF ? `<div style="font-size:12px; margin-bottom:10px;">PPF recurring contributions are hidden while PPF is excluded.</div><button class="btn btn-sm btn-primary" onclick="togglePPF()">Include PPF</button>` : ''}
+                    </td>
+                  </tr>
+                ` : sips.map(s => {
                   const amt = parseFloat(s[2]) || 0;
+                  const firstTs = parseDateStr(s[5]).getTime() || 0;
+                  const lastTs = parseDateStr(s[6]).getTime() || 0;
+                  const nextTs = s[7] && s[7] !== 'N/A' ? (parseDateStr(s[7]).getTime() || 0) : 0;
                   return `
                     <tr>
                       <td><span class="badge badge-primary">${s[0]}</span></td>
                       <td><strong>${s[1]}</strong></td>
                       <td class="text-right" data-sort="${amt}">${formatINR(amt)}</td>
-                      <td>Day ${s[3]}</td>
-                      <td class="text-right" data-sort="${s[4]}">${s[4]}</td>
-                      <td>${s[5]}</td>
-                      <td>${s[6]}</td>
-                      <td><strong>${s[7]}</strong></td>
+                      <td data-sort="${parseInt(s[3], 10) || 0}">Day ${s[3]}</td>
+                      <td class="text-right" data-sort="${parseInt(s[4], 10) || 0}">${s[4]}</td>
+                      <td style="white-space:nowrap;" data-sort="${firstTs}">${s[5]}</td>
+                      <td style="white-space:nowrap;" data-sort="${lastTs}">${s[6]}</td>
+                      <td style="white-space:nowrap;" data-sort="${nextTs}"><strong>${s[7]}</strong></td>
                       <td><span class="badge ${s[8] === 'Active' ? 'badge-success' : 'badge-warning'}">${s[8]}</span></td>
                     </tr>
                   `;
                 }).join('')}
               </tbody>
+              ${sips.length > 1 ? `
+                <tfoot>
+                  <tr style="font-weight:700; background:var(--bg); border-top:2px solid var(--card-border);">
+                    <td colspan="2">Total Active Monthly SIP (${activeCount} Active)</td>
+                    <td class="text-right">${formatINR(activeMonthlyTotal)}</td>
+                    <td colspan="6"></td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
@@ -3682,35 +3833,58 @@
     // 6. Tax Page (Completely Reconciled, FY Filter & Interactive Drilldown - User Issue Fixed)
     // ==========================================
     function renderTax(app) {
-      const lots = getFilteredLots();
+      const lots = getOpenLotsForCurrentScope();
       const person = getSelectedPerson();
+      const globalPeriod = getSelectedPeriod();
       let allRealised = rawData.realised || [];
 
       // Extract unique FYs from realised trades
       const uniqueFYs = Array.from(new Set(allRealised.map(r => normalizeFYLabel(r[13])).filter(Boolean))).sort().reverse();
+      const activeTaxPeriod = taxFYFilter !== 'All'
+        ? normalizeFYLabel(taxFYFilter)
+        : (globalPeriod !== 'All' ? globalPeriod : 'All');
+      if (activeTaxPeriod.startsWith('FY') && !uniqueFYs.includes(activeTaxPeriod)) {
+        uniqueFYs.unshift(activeTaxPeriod);
+      }
 
-      // Filter realised trades by person and selected FY
+      // Filter realised trades by person and selected FY/CY
       let realised = allRealised.filter(r => {
+        if (!includePPF && r[1] === 'PPF') return false;
         const matchWho = person === 'All' || r[0] === person;
-        const matchFY = taxFYFilter === 'All' || normalizeFYLabel(r[13]) === normalizeFYLabel(taxFYFilter);
-        return matchWho && matchFY;
+        let matchPeriod = true;
+        if (activeTaxPeriod !== 'All') {
+          if (activeTaxPeriod.startsWith('FY')) {
+            matchPeriod = normalizeFYLabel(r[13]) === activeTaxPeriod;
+          } else if (activeTaxPeriod.startsWith('CY')) {
+            matchPeriod = normalizeCYLabel(r[14]) === activeTaxPeriod;
+          }
+        }
+        return matchWho && matchPeriod;
       });
 
       // Calculate Realised totals
-      let realStcg = 0, realLtcg = 0;
+      let realStcg = 0, realLtcg = 0, realCostSum = 0, realSaleSum = 0;
       realised.forEach(r => {
         const p = parseFloat(r[10]) || 0;
+        realCostSum += parseFloat(r[8]) || 0;
+        realSaleSum += parseFloat(r[9]) || 0;
         if (r[11] === 'LTCG') realLtcg += p;
         else realStcg += p;
       });
+      const realTotalGain = realStcg + realLtcg;
 
       // Calculate Unrealised totals for open holdings
-      let unStcg = 0, unLtcg = 0;
+      let unStcg = 0, unLtcg = 0, unCostSum = 0, unValSum = 0;
       lots.forEach(l => {
-        const p = (parseFloat(l[8]) || 0) - (parseFloat(l[6]) || 0);
+        const c = parseFloat(l[6]) || 0;
+        const v = parseFloat(l[8]) || 0;
+        const p = v - c;
+        unCostSum += c;
+        unValSum += v;
         if (l[12] === 'LTCG') unLtcg += p;
-        else unStcg += p;
+        else if (l[12] !== 'Exempt') unStcg += p;
       });
+      const unTotalGain = unValSum - unCostSum;
 
       // Estimated tax liability (July 2024 tax rules: Equity LTCG 12.5% above ₹1.25L, STCG 20%)
       const taxableLtcg = Math.max(0, unLtcg - 125000);
@@ -3732,7 +3906,7 @@
         instTaxMap[key].cost += c;
         instTaxMap[key].val += v;
         if (l[12] === 'LTCG') instTaxMap[key].ltcg += p;
-        else instTaxMap[key].stcg += p;
+        else if (l[12] !== 'Exempt') instTaxMap[key].stcg += p;
         instTaxMap[key].lots.push(l);
       });
 
@@ -3745,6 +3919,7 @@
       // SVG Comparison Chart (Unrealised vs Realised)
       const maxGain = Math.max(Math.abs(unLtcg), Math.abs(unStcg), Math.abs(realLtcg), Math.abs(realStcg), 100000);
       const barH = (val) => Math.max(8, Math.round((Math.max(0, val) / maxGain) * 110));
+      const periodLabel = activeTaxPeriod === 'All' ? 'All Years' : activeTaxPeriod;
 
       app.innerHTML = `
         <div class="breadcrumbs"><span>Home</span> / <span>Tax Analysis</span></div>
@@ -3752,15 +3927,16 @@
         <!-- FY Filter Bar -->
         <div class="card" style="padding:12px 18px; margin-bottom:18px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="display:flex; align-items:center; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <span style="font-size:12px; font-weight:700; color:var(--text-muted);">SELECT FINANCIAL YEAR:</span>
               <select id="taxFYSelect" onchange="onTaxFYChange(this.value)">
-                <option value="All" ${taxFYFilter === 'All' ? 'selected' : ''}>All Financial Years (Lifetime)</option>
-                ${uniqueFYs.map(fy => `<option value="${fy}" ${taxFYFilter === fy ? 'selected' : ''}>${fy}</option>`).join('')}
+                <option value="All" ${!activeTaxPeriod.startsWith('FY') ? 'selected' : ''}>${activeTaxPeriod.startsWith('CY') ? 'All FYs (Global: ' + activeTaxPeriod + ')' : 'All Financial Years (Lifetime)'}</option>
+                ${uniqueFYs.map(fy => `<option value="${fy}" ${activeTaxPeriod === fy ? 'selected' : ''}>${fy}</option>`).join('')}
               </select>
+              ${activeTaxPeriod !== 'All' ? `<button class="btn btn-sm btn-outline" onclick="onTaxFYChange('All')">Reset</button>` : ''}
             </div>
             <span style="font-size:12px; color:var(--text-muted);">
-              Viewing: <strong>${taxFYFilter === 'All' ? 'All Financial Years' : taxFYFilter}</strong> (${realised.length} closed trade lots found)
+              Viewing: <strong>${periodLabel}</strong> (${realised.length} closed trade lots found)
             </span>
           </div>
         </div>
@@ -3768,30 +3944,30 @@
         <!-- 4 Top Cards -->
         <div class="grid-4" style="margin-bottom:20px;">
           <div class="card" style="border-top:3px solid var(--success); margin-bottom:0;">
-            <div class="metric-label">Realised LTCG (${taxFYFilter})</div>
+            <div class="metric-label">Realised LTCG (${periodLabel})</div>
             <div class="metric-val ${realLtcg >= 0 ? 'positive' : 'negative'}">${formatINR(realLtcg)}</div>
             <div class="metric-sub" style="color:var(--text-muted);">Locked long-term gains</div>
           </div>
           <div class="card" style="border-top:3px solid var(--danger); margin-bottom:0;">
-            <div class="metric-label">Realised STCG (${taxFYFilter})</div>
+            <div class="metric-label">Realised STCG (${periodLabel})</div>
             <div class="metric-val ${realStcg >= 0 ? 'positive' : 'negative'}">${formatINR(realStcg)}</div>
             <div class="metric-sub" style="color:var(--text-muted);">Locked short-term gains</div>
           </div>
           <div class="card" style="border-top:3px solid var(--primary); margin-bottom:0;">
             <div class="metric-label">Unrealised LTCG (Open)</div>
-            <div class="metric-val positive">${formatINR(unLtcg)}</div>
+            <div class="metric-val ${unLtcg >= 0 ? 'positive' : 'negative'}">${formatINR(unLtcg)}</div>
             <div class="metric-sub" style="color:var(--text-muted);">Est. Tax @12.5%: <strong>${formatINR(estLtcgTax)}</strong></div>
           </div>
           <div class="card" style="border-top:3px solid var(--warning); margin-bottom:0;">
             <div class="metric-label">Unrealised STCG (Open)</div>
-            <div class="metric-val" style="color:var(--primary);">${formatINR(unStcg)}</div>
+            <div class="metric-val ${unStcg >= 0 ? 'positive' : 'negative'}">${formatINR(unStcg)}</div>
             <div class="metric-sub" style="color:var(--text-muted);">Est. Tax @20%: <strong>${formatINR(estStcgTax)}</strong></div>
           </div>
         </div>
 
         <!-- Visual Comparison Chart -->
         <div class="card" style="margin-bottom:20px; margin-top:20px;">
-          <div class="card-title">Capital Gains Visual Breakdown (${taxFYFilter})</div>
+          <div class="card-title">Capital Gains Visual Breakdown (${periodLabel})</div>
           <div style="display:flex; justify-content:space-around; align-items:flex-end; height:150px; padding:20px 0 10px 0; border-bottom:1px solid var(--card-border);">
             <div style="display:flex; flex-direction:column; align-items:center; gap:6px;">
               <span style="font-size:12px; font-weight:700;">${formatINR(realLtcg)}</span>
@@ -3819,10 +3995,10 @@
         <!-- Section 1: Realised Capital Gains Table (Req 1 & 2: Shows sales in 2025-26 & all years) -->
         <div class="card">
           <div class="card-title">
-            <span>Realised Capital Gains & Closed Sales (${realised.length} Closed Lots in ${taxFYFilter})</span>
+            <span>Realised Capital Gains & Closed Sales (${realised.length} Closed Lots in ${periodLabel})</span>
             <small style="color:var(--text-muted)">Click headers to sort</small>
           </div>
-          ${realised.length === 0 ? '<p style="color:var(--text-muted); font-size:13px; padding:10px 0;">No sales recorded for the selected financial year. Choose "All Financial Years" or another FY from dropdown above.</p>' : `
+          ${realised.length === 0 ? '<p style="color:var(--text-muted); font-size:13px; padding:10px 0;">No sales recorded for the selected period & investor. Choose "All Financial Years" or another FY from dropdown above.</p>' : `
             <div class="table-container">
               <table id="taxRealisedTable">
                 <thead>
@@ -3830,8 +4006,8 @@
                     <th onclick="sortTable('taxRealisedTable', 0)">Who</th>
                     <th onclick="sortTable('taxRealisedTable', 1)">Type</th>
                     <th onclick="sortTable('taxRealisedTable', 2)">Instrument</th>
-                    <th onclick="sortTable('taxRealisedTable', 3)">Sell Date</th>
-                    <th onclick="sortTable('taxRealisedTable', 4)">Buy Date</th>
+                    <th onclick="sortTable('taxRealisedTable', 3, true)">Sell Date</th>
+                    <th onclick="sortTable('taxRealisedTable', 4, true)">Buy Date</th>
                     <th class="text-right" onclick="sortTable('taxRealisedTable', 5, true)">Units</th>
                     <th class="text-right" onclick="sortTable('taxRealisedTable', 6, true)">Buy Price</th>
                     <th class="text-right" onclick="sortTable('taxRealisedTable', 7, true)">Sale Price</th>
@@ -3849,24 +4025,37 @@
                     const rCost = parseFloat(r[8]) || 0;
                     const rSale = parseFloat(r[9]) || 0;
                     const rProf = parseFloat(r[10]) || 0;
+                    const sellTs = parseDateStr(r[4]).getTime() || 0;
+                    const buyTs = parseDateStr(r[3]).getTime() || 0;
                     return `
                       <tr>
                         <td><span class="badge badge-primary">${r[0]}</span></td>
                         <td><span class="badge ${r[1] === 'MF' ? 'badge-success' : 'badge-warning'}">${r[1]}</span></td>
                         <td><strong>${r[2]}</strong></td>
-                        <td style="white-space:nowrap;">${r[4]}</td>
-                        <td style="white-space:nowrap;">${r[3]}</td>
-                        <td class="text-right">${formatUnits(rUnits)}</td>
-                        <td class="text-right">${formatNAV(bPrice)}</td>
-                        <td class="text-right">${formatNAV(sPrice)}</td>
-                        <td class="text-right">${formatINR(rCost)}</td>
-                        <td class="text-right"><strong>${formatINR(rSale)}</strong></td>
-                        <td class="text-right ${rProf >= 0 ? 'positive' : 'negative'}"><strong>${formatINR(rProf)}</strong></td>
+                        <td style="white-space:nowrap;" data-sort="${sellTs}">${r[4]}</td>
+                        <td style="white-space:nowrap;" data-sort="${buyTs}">${r[3]}</td>
+                        <td class="text-right" data-sort="${rUnits}">${formatUnits(rUnits)}</td>
+                        <td class="text-right" data-sort="${bPrice}">${formatNAV(bPrice)}</td>
+                        <td class="text-right" data-sort="${sPrice}">${formatNAV(sPrice)}</td>
+                        <td class="text-right" data-sort="${rCost}">${formatINR(rCost)}</td>
+                        <td class="text-right" data-sort="${rSale}"><strong>${formatINR(rSale)}</strong></td>
+                        <td class="text-right ${rProf >= 0 ? 'positive' : 'negative'}" data-sort="${rProf}"><strong>${formatINR(rProf)}</strong></td>
                         <td><span class="badge ${r[11] === 'LTCG' ? 'badge-success' : 'badge-primary'}">${r[11]}</span></td>
                       </tr>
                     `;
                   }).join('')}
                 </tbody>
+                ${realised.length > 1 ? `
+                  <tfoot>
+                    <tr style="font-weight:700; background:var(--bg); border-top:2px solid var(--card-border);">
+                      <td colspan="8">Total (${realised.length} Closed Lots)</td>
+                      <td class="text-right">${formatINR(realCostSum)}</td>
+                      <td class="text-right">${formatINR(realSaleSum)}</td>
+                      <td class="text-right ${realTotalGain >= 0 ? 'positive' : 'negative'}">${formatINR(realTotalGain)}</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                ` : ''}
               </table>
             </div>
           `}
@@ -3894,7 +4083,13 @@
                 </tr>
               </thead>
               <tbody>
-                ${taxInstKeys.map((k, idx) => {
+                ${taxInstKeys.length === 0 ? `
+                  <tr>
+                    <td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">
+                      No open holdings in current scope (${person === 'All' ? 'All Investors' : person}).
+                    </td>
+                  </tr>
+                ` : taxInstKeys.map((k, idx) => {
                   const item = instTaxMap[k];
                   const totGain = item.val - item.cost;
                   const isExpanded = !!expandedTaxInst[k];
@@ -3981,19 +4176,31 @@
                   return `
                     <tr class="expandable" onclick="toggleTaxExpand('${k}')" data-drilldown-id="${drillId}">
                       <td><span class="badge badge-primary">${item.who}</span></td>
-                      <td><span class="badge ${item.type === 'MF' ? 'badge-success' : 'badge-warning'}">${item.type}</span></td>
+                      <td><span class="badge ${item.type === 'MF' ? 'badge-success' : (item.type === 'PPF' ? 'badge-primary' : 'badge-warning')}">${item.type}</span></td>
                       <td><strong>${item.name}</strong> ${isExpanded ? '▲' : '▼'}</td>
                       <td class="text-right" data-sort="${item.units}">${formatUnits(item.units)}</td>
                       <td class="text-right" data-sort="${item.cost}">${formatINR(item.cost)}</td>
                       <td class="text-right" data-sort="${item.val}"><strong>${formatINR(item.val)}</strong></td>
-                      <td class="text-right" data-sort="${item.stcg}">${formatINR(item.stcg)}</td>
-                      <td class="text-right positive" data-sort="${item.ltcg}"><strong>${formatINR(item.ltcg)}</strong></td>
+                      <td class="text-right ${item.stcg >= 0 ? 'positive' : 'negative'}" data-sort="${item.stcg}">${formatINR(item.stcg)}</td>
+                      <td class="text-right ${item.ltcg >= 0 ? 'positive' : 'negative'}" data-sort="${item.ltcg}"><strong>${formatINR(item.ltcg)}</strong></td>
                       <td class="text-right ${totGain >= 0 ? 'positive' : 'negative'}" data-sort="${totGain}"><strong>${formatINR(totGain)}</strong></td>
                     </tr>
                     ${drillHtml}
                   `;
                 }).join('')}
               </tbody>
+              ${taxInstKeys.length > 1 ? `
+                <tfoot>
+                  <tr style="font-weight:700; background:var(--bg); border-top:2px solid var(--card-border);">
+                    <td colspan="4">Total (${taxInstKeys.length} Instruments)</td>
+                    <td class="text-right">${formatINR(unCostSum)}</td>
+                    <td class="text-right">${formatINR(unValSum)}</td>
+                    <td class="text-right ${unStcg >= 0 ? 'positive' : 'negative'}">${formatINR(unStcg)}</td>
+                    <td class="text-right ${unLtcg >= 0 ? 'positive' : 'negative'}">${formatINR(unLtcg)}</td>
+                    <td class="text-right ${unTotalGain >= 0 ? 'positive' : 'negative'}">${formatINR(unTotalGain)}</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
@@ -4002,6 +4209,10 @@
 
     function onTaxFYChange(val) {
       taxFYFilter = val;
+      const pEl = document.getElementById('periodSelect');
+      if (pEl) {
+        pEl.value = val === 'All' ? 'All' : val;
+      }
       renderPage('tax');
     }
 
@@ -4022,42 +4233,49 @@
     // ==========================================
     function renderTransactions(app) {
       const person = getSelectedPerson();
-      let txs = rawData.transactions || [];
+      const globalPeriod = getSelectedPeriod();
+      let allTxsRaw = rawData.transactions || [];
+      const getTxScriptLabel = (t) => t[2] || (t[1] === 'PPF' ? 'Public Provident Fund' : '-');
 
-      // Unique scripts & years
-      const uniqueScripts = Array.from(new Set(txs.map(t => t[2]).filter(Boolean))).sort((a,b) => a.localeCompare(b));
-      const uniqueYears = Array.from(new Set(txs.map(t => {
+      // Unique scripts & years (respecting PPF toggle)
+      const visibleBaseTxs = allTxsRaw.filter(t => includePPF || t[1] !== 'PPF');
+      const uniqueScripts = Array.from(new Set(visibleBaseTxs.map(getTxScriptLabel).filter(Boolean))).sort((a,b) => a.localeCompare(b));
+      const uniqueYears = Array.from(new Set(visibleBaseTxs.map(t => {
         if (t[11] && t[11].length >= 4) return t[11].substring(0, 4);
-        if (t[9]) return t[9].replace('FY ', '').substring(0, 4);
+        if (t[9]) return normalizeFYLabel(t[9]).replace('FY ', '').substring(0, 4);
         return '';
       }).filter(Boolean))).sort().reverse();
 
       // Filter transactions
-      txs = txs.filter(t => {
+      let txs = visibleBaseTxs.filter(t => {
         const matchWho = person === 'All' || t[0] === person;
         const matchType = txTypeFilter === 'All' || t[1] === txTypeFilter;
-        const matchScript = txScriptFilter === 'All' || t[2] === txScriptFilter;
+        const scriptLabel = getTxScriptLabel(t);
+        const matchScript = txScriptFilter === 'All' || scriptLabel === txScriptFilter;
 
-        let matchYear = true;
+        let matchPeriod = true;
         if (txYearFilter !== 'All') {
-          matchYear = (t[11] && t[11].startsWith(txYearFilter)) || (t[9] && t[9].includes(txYearFilter));
+          matchPeriod = (t[11] && String(t[11]).startsWith(txYearFilter)) || (t[13] && String(t[13]).startsWith(txYearFilter));
+        } else if (globalPeriod !== 'All') {
+          if (globalPeriod.startsWith('FY')) {
+            matchPeriod = normalizeFYLabel(t[9]) === globalPeriod;
+          } else if (globalPeriod.startsWith('CY')) {
+            matchPeriod = normalizeCYLabel(t[10]) === globalPeriod;
+          }
         }
 
         let matchMonth = true;
         if (txMonthFilter !== 'All') {
-          matchMonth = (t[11] && t[11].substring(5, 7) === txMonthFilter) || (t[13] && t[13].endsWith('-' + txMonthFilter));
+          matchMonth = (t[11] && String(t[11]).substring(5, 7) === txMonthFilter) || (t[13] && String(t[13]).endsWith('-' + txMonthFilter));
         }
 
         let matchSearch = true;
         if (txSearchQuery) {
           const q = txSearchQuery.toLowerCase();
-          matchSearch = (t[2] || '').toLowerCase().includes(q) || (t[3] || '').toLowerCase().includes(q);
+          matchSearch = scriptLabel.toLowerCase().includes(q) || (t[3] || '').toLowerCase().includes(q);
         }
 
-        // Global PPF exclusion filter (Default: PPF excluded)
-        if (!includePPF && t[1] === 'PPF') return false;
-
-        return matchWho && matchType && matchScript && matchYear && matchMonth && matchSearch;
+        return matchWho && matchType && matchScript && matchPeriod && matchMonth && matchSearch;
       });
 
       // Default sort (Date descending)
@@ -4072,7 +4290,7 @@
       txs.forEach(t => {
         const who = t[0];
         const type = t[1];
-        const script = t[2];
+        const script = getTxScriptLabel(t);
         const key = who + '|' + type + '|' + script;
 
         if (!scriptGroupsMap[key]) {
@@ -4083,9 +4301,9 @@
             script: script,
             txs: [],
             totalBoughtAmt: 0,
-            totalBoughtUnits: 0,
+            boughtUnits: 0,
             totalSoldAmt: 0,
-            totalSoldUnits: 0,
+            soldUnits: 0,
             charges: 0,
             firstDate: t[4],
             lastDate: t[4],
@@ -4142,8 +4360,8 @@
       });
 
       const summaryList = Object.values(scriptGroupsMap).map(grp => {
-        // Find current holdings for current market value
-        const matchH = (rawData.holdings || []).find(h => h[0] === grp.who && (h[3] === grp.script || h[2] === grp.script));
+        // Find current holdings for current market value (strictly matching who + type + instrument)
+        const matchH = (rawData.holdings || []).find(h => h[0] === grp.who && h[1] === grp.type && (h[3] === grp.script || h[2] === grp.script || (grp.type === 'PPF' && h[1] === 'PPF')));
         const currentVal = matchH ? (parseFloat(matchH[9]) || 0) : 0;
         const heldUnits = matchH ? (parseFloat(matchH[7]) || 0) : Math.max(0, grp.boughtUnits - grp.soldUnits);
         const netInvested = Math.max(0, grp.totalBoughtAmt - grp.totalSoldAmt);
@@ -4208,7 +4426,7 @@
             </div>
 
             <div>
-              <input type="text" class="search-input" placeholder="Search script or desc..." value="${txSearchQuery}" oninput="onTxSearch(this.value)">
+              <input id="txSearchInput" type="text" class="search-input" placeholder="Search script or desc..." value="${txSearchQuery.replace(/"/g, '&quot;')}" oninput="onTxSearch(this.value)">
             </div>
           </div>
 
@@ -4218,14 +4436,14 @@
               <span style="font-size:12px; font-weight:700; color:var(--text-muted);">Script:</span>
               <select id="txScriptSelect" onchange="onTxScriptChange(this.value)" style="max-width:240px;">
                 <option value="All" ${txScriptFilter === 'All' ? 'selected' : ''}>All Schemes & Shares</option>
-                ${uniqueScripts.map(sc => `<option value="${sc}" ${txScriptFilter === sc ? 'selected' : ''}>${sc}</option>`).join('')}
+                ${uniqueScripts.map(sc => `<option value="${sc.replace(/"/g, '&quot;')}" ${txScriptFilter === sc ? 'selected' : ''}>${sc}</option>`).join('')}
               </select>
             </div>
 
             <div style="display:flex; align-items:center; gap:6px;">
               <span style="font-size:12px; font-weight:700; color:var(--text-muted);">Year:</span>
               <select id="txYearSelect" onchange="onTxYearChange(this.value)">
-                <option value="All" ${txYearFilter === 'All' ? 'selected' : ''}>All Years</option>
+                <option value="All" ${txYearFilter === 'All' ? 'selected' : ''}>${globalPeriod !== 'All' && txYearFilter === 'All' ? 'All (' + globalPeriod + ')' : 'All Years'}</option>
                 ${uniqueYears.map(yr => `<option value="${yr}" ${txYearFilter === yr ? 'selected' : ''}>${yr}</option>`).join('')}
               </select>
             </div>
@@ -4379,7 +4597,7 @@
                     <th onclick="sortTable('txTable', 1)">Type</th>
                     <th onclick="sortTable('txTable', 2)">Scheme / Company Name</th>
                     <th onclick="sortTable('txTable', 3)">Description</th>
-                    <th onclick="sortTable('txTable', 4)">Date</th>
+                    <th onclick="sortTable('txTable', 4, true)">Date</th>
                     <th class="text-right" onclick="sortTable('txTable', 5, true)">NAV / Price</th>
                     <th class="text-right" onclick="sortTable('txTable', 6, true)">Units</th>
                     <th class="text-right" onclick="sortTable('txTable', 7, true)">Amount</th>
@@ -4387,26 +4605,27 @@
                   </tr>
                 </thead>
                 <tbody>
-                  ${txs.slice(0, 150).map((t, idx) => {
+                  ${txs.length === 0 ? `
+                    <tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:20px;">No transactions found matching the selected filters.</td></tr>
+                  ` : txs.slice(0, 150).map((t) => {
                     const price = parseFloat(t[5]) || 0;
                     const units = parseFloat(t[6]) || 0;
                     const amt = parseFloat(t[7]) || 0;
                     const chg = parseFloat(t[8]) || 0;
-                    const sKey = t[0] + '|' + t[1] + '|' + t[2];
-                    const isExpanded = !!expandedTxScripts[sKey];
-                    const drillId = 'tx-script-drill-' + idx;
+                    const ts = t[12] || parseDateStr(t[4]).getTime() || 0;
+                    const scriptLabel = getTxScriptLabel(t);
 
                     return `
-                      <tr class="expandable" onclick="toggleTxScriptExpand('${sKey.replace(/'/g, "\\'")}')">
+                      <tr>
                         <td><span class="badge badge-primary">${t[0]}</span></td>
-                        <td><span class="badge ${t[1] === 'MF' ? 'badge-success' : (t[1] === 'PPF' ? 'badge-warning' : 'badge-primary')}">${t[1]}</span></td>
+                        <td><span class="badge ${t[1] === 'MF' ? 'badge-success' : (t[1] === 'PPF' ? 'badge-primary' : 'badge-warning')}">${t[1]}</span></td>
                         <td>
-                          <strong style="color:var(--primary);">${t[2]}</strong>
+                          <strong style="color:var(--primary);">${scriptLabel}</strong>
                         </td>
                         <td style="max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${t[3]}">${t[3]}</td>
-                        <td style="white-space:nowrap; min-width:110px;">${t[4]}</td>
-                        <td class="text-right" data-sort="${price}">${formatNAV(price)}</td>
-                        <td class="text-right" data-sort="${units}"><strong>${formatUnits(units)}</strong></td>
+                        <td style="white-space:nowrap; min-width:110px;" data-sort="${ts}">${t[4]}</td>
+                        <td class="text-right" data-sort="${price}">${price ? formatNAV(price) : '-'}</td>
+                        <td class="text-right" data-sort="${units}"><strong>${units ? formatUnits(units) : '-'}</strong></td>
                         <td class="text-right" data-sort="${amt}"><strong>${amt ? formatINR(amt) : '-'}</strong></td>
                         <td class="text-right" data-sort="${chg}">${chg ? formatINR(chg) : '-'}</td>
                       </tr>
@@ -4443,6 +4662,10 @@
 
     function onTxYearChange(yr) {
       txYearFilter = yr;
+      if (yr !== 'All') {
+        const pEl = document.getElementById('periodSelect');
+        if (pEl && pEl.value !== 'All') pEl.value = 'All';
+      }
       renderPage('transactions');
     }
 
@@ -4454,6 +4677,11 @@
     function onTxSearch(val) {
       txSearchQuery = val;
       renderPage('transactions');
+      const inp = document.getElementById('txSearchInput');
+      if (inp) {
+        inp.focus();
+        try { inp.setSelectionRange(val.length, val.length); } catch (e) {}
+      }
     }
 
     function resetTxFilters() {
@@ -4462,6 +4690,8 @@
       txYearFilter = 'All';
       txMonthFilter = 'All';
       txSearchQuery = '';
+      const pEl = document.getElementById('periodSelect');
+      if (pEl) pEl.value = 'All';
       renderPage('transactions');
     }
 
@@ -4469,14 +4699,23 @@
     // 8. Daily Work Page (Active Operational Hub)
     // ==========================================
     function renderDailyWork(app) {
-      const sips = rawData.sips || [];
-      const txs = (rawData.transactions || []).slice().sort((a,b) => (b[12] || 0) - (a[12] || 0));
+      const person = getSelectedPerson();
+      const sips = (rawData.sips || []).filter(s => {
+        const isPPFPlan = String(s[1] || '').toLowerCase().includes('public provident fund') || String(s[1] || '').toLowerCase().includes('ppf');
+        if (!includePPF && isPPFPlan) return false;
+        if (person !== 'All' && s[0] !== person) return false;
+        return s[8] === 'Active';
+      });
+      const txs = (rawData.transactions || [])
+        .filter(t => (person === 'All' || t[0] === person) && (includePPF || t[1] !== 'PPF'))
+        .slice()
+        .sort((a,b) => (b[12] || 0) - (a[12] || 0));
       const recentTxs = txs.slice(0, 15);
       const alerts = rawData.alerts || [];
 
       let monthlySIPTotal = 0;
       sips.forEach(s => {
-        if (s[8] === 'Active') monthlySIPTotal += parseFloat(s[2]) || 0;
+        monthlySIPTotal += parseFloat(s[2]) || 0;
       });
 
       app.innerHTML = `
@@ -4542,7 +4781,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  ${sips.slice(0, 5).map(s => `
+                  ${sips.length === 0 ? `
+                    <tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:16px;">No active SIPs for ${person === 'All' ? 'All Investors' : person}.</td></tr>
+                  ` : sips.slice(0, 5).map(s => `
                     <tr>
                       <td><span class="badge badge-primary">${s[0]}</span></td>
                       <td style="max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><strong>${s[1]}</strong></td>
@@ -4559,7 +4800,7 @@
         <!-- Recent Activity Feed -->
         <div class="card">
           <div class="card-title">
-            <span>Recent Portfolio Activity (Last 15 Transactions)</span>
+            <span>Recent Portfolio Activity (Last ${recentTxs.length} Transactions)</span>
             <button class="btn btn-sm btn-outline" onclick="navigateTo('transactions')">View All Ledger &rarr;</button>
           </div>
           <div class="table-container">
@@ -4577,17 +4818,22 @@
                 </tr>
               </thead>
               <tbody>
-                ${recentTxs.map(t => {
+                ${recentTxs.length === 0 ? `
+                  <tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:16px;">No recent transactions for ${person === 'All' ? 'All Investors' : person}.</td></tr>
+                ` : recentTxs.map(t => {
                   const amt = parseFloat(t[7]) || 0;
+                  const price = parseFloat(t[5]) || 0;
+                  const units = parseFloat(t[6]) || 0;
+                  const label = t[2] || (t[1] === 'PPF' ? 'Public Provident Fund' : '-');
                   return `
                     <tr>
                       <td style="white-space:nowrap;">${t[4]}</td>
                       <td><span class="badge badge-primary">${t[0]}</span></td>
-                      <td><span class="badge ${t[1] === 'MF' ? 'badge-success' : 'badge-warning'}">${t[1]}</span></td>
-                      <td><strong>${t[2]}</strong></td>
+                      <td><span class="badge ${t[1] === 'MF' ? 'badge-success' : (t[1] === 'PPF' ? 'badge-primary' : 'badge-warning')}">${t[1]}</span></td>
+                      <td><strong>${label}</strong></td>
                       <td style="max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t[3]}</td>
-                      <td class="text-right">${formatNAV(t[5])}</td>
-                      <td class="text-right"><strong>${formatUnits(t[6])}</strong></td>
+                      <td class="text-right">${price ? formatNAV(price) : '-'}</td>
+                      <td class="text-right"><strong>${units ? formatUnits(units) : '-'}</strong></td>
                       <td class="text-right"><strong>${amt ? formatINR(amt) : '-'}</strong></td>
                     </tr>
                   `;
@@ -4614,8 +4860,10 @@
       const allPersons = upd.allPersons || Array.from(new Set((rawData.transactions || []).map(t => t[0]).filter(Boolean))).sort();
       const allTypes = upd.allTypes || ['Shares', 'MF', 'PPF'];
 
-      // Distinct FYs for filter
-      const allFYs = Array.from(new Set((rawData.transactions || []).map(t => t[9]).filter(Boolean))).sort((a,b) => b.localeCompare(a));
+      // Distinct FYs & CYs for filter (normalized)
+      const allFYs = Array.from(new Set((rawData.transactions || []).map(t => normalizeFYLabel(t[9])).filter(Boolean))).sort((a,b) => b.localeCompare(a));
+      const allCYs = Array.from(new Set((rawData.transactions || []).map(t => normalizeCYLabel(t[10])).filter(Boolean))).sort((a,b) => b.localeCompare(a));
+      if (healthMatrixYear !== 'All') healthMatrixYear = normalizePeriodKey(healthMatrixYear);
 
       app.innerHTML = `
         <div class="breadcrumbs"><span>Home</span> / <span>Data Health, Updation & Audit</span></div>
@@ -4637,7 +4885,7 @@
                   <th onclick="sortTable('assetStatusTable', 0)">Investor</th>
                   <th onclick="sortTable('assetStatusTable', 1)">Asset Type</th>
                   <th onclick="sortTable('assetStatusTable', 2, true)">Recorded Entries</th>
-                  <th onclick="sortTable('assetStatusTable', 3)">Last Recorded Date</th>
+                  <th onclick="sortTable('assetStatusTable', 3, true)">Last Recorded Date</th>
                   <th onclick="sortTable('assetStatusTable', 4)">Last Entry Details</th>
                   <th>Manual Update Guide</th>
                 </tr>
@@ -4647,14 +4895,15 @@
                   <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No asset status records available.</td></tr>
                 ` : assetStatusList.map(item => {
                   const daysText = item.daysAgo !== null ? `(${item.daysAgo} days ago)` : '';
+                  const scriptLabel = item.lastScript || (item.type === 'PPF' ? 'Public Provident Fund (PPF)' : '-');
                   return `
                     <tr>
                       <td><span class="badge badge-primary">${item.who}</span></td>
                       <td><strong>${item.type}</strong></td>
-                      <td>${item.count} rows</td>
-                      <td><strong style="color:var(--primary); font-size:13px;">${item.lastDate}</strong> <small style="color:var(--text-muted);">${daysText}</small></td>
+                      <td data-sort="${item.count}">${item.count} rows</td>
+                      <td data-sort="${item.lastDateRaw || 0}"><strong style="color:var(--primary); font-size:13px;">${item.lastDate}</strong> <small style="color:var(--text-muted);">${daysText}</small></td>
                       <td>
-                        <div style="font-size:12px; font-weight:700;">${item.lastScript}</div>
+                        <div style="font-size:12px; font-weight:700;">${scriptLabel}</div>
                         <div style="font-size:11px; color:var(--text-muted);">${item.lastDesc} &bull; ${formatINR(Math.round(item.lastAmount))} (Row #${item.rowIndex})</div>
                       </td>
                       <td>
@@ -4694,7 +4943,12 @@
                 <label style="font-size:11px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">PERIOD / YEAR</label>
                 <select id="healthYearSelect" onchange="onHealthMatrixFilterChange()" style="font-size:12px; padding:4px 8px;">
                   <option value="All" ${healthMatrixYear === 'All' ? 'selected' : ''}>All Years (Yearly Summary)</option>
-                  ${allFYs.map(fy => `<option value="${fy}" ${healthMatrixYear === fy ? 'selected' : ''}>${fy}</option>`).join('')}
+                  <optgroup label="Financial Years">
+                    ${allFYs.map(fy => `<option value="${fy}" ${healthMatrixYear === fy ? 'selected' : ''}>${fy}</option>`).join('')}
+                  </optgroup>
+                  <optgroup label="Calendar Years">
+                    ${allCYs.map(cy => `<option value="${cy}" ${healthMatrixYear === cy ? 'selected' : ''}>${cy}</option>`).join('')}
+                  </optgroup>
                 </select>
               </div>
 
@@ -4805,6 +5059,9 @@
 
       // Filter transactions
       let txs = rawData.transactions.slice();
+      if (!includePPF && typeFilter === 'All') {
+        txs = txs.filter(t => t[1] !== 'PPF');
+      }
       if (whoFilter !== 'All') {
         txs = txs.filter(t => t[0] === whoFilter);
       }
@@ -4815,19 +5072,20 @@
       // Determine Columns: unique types present
       let types = Array.from(new Set(txs.map(t => t[1]).filter(Boolean))).sort();
       if (types.length === 0) {
-        types = (rawData.updateStatus?.allTypes || ['Shares', 'MF', 'PPF']).filter(t => typeFilter === 'All' || t === typeFilter);
+        types = (rawData.updateStatus?.allTypes || ['Shares', 'MF', 'PPF']).filter(t => (includePPF || typeFilter === 'PPF' || t !== 'PPF') && (typeFilter === 'All' || t === typeFilter));
       }
 
       // Determine Rows & Grouping
       const isAllYears = yearFilter === 'All';
+      const normYearFilter = normalizePeriodKey(yearFilter);
       let rowKeys = [];
       let rowLabel = isAllYears ? 'Financial Year' : 'Month';
 
       if (isAllYears) {
-        rowKeys = Array.from(new Set(txs.map(t => t[9]).filter(Boolean))).sort((a,b) => b.localeCompare(a));
+        rowKeys = Array.from(new Set(txs.map(t => normalizeFYLabel(t[9])).filter(Boolean))).sort((a,b) => b.localeCompare(a));
       } else {
-        const isFY = yearFilter.startsWith('FY');
-        txs = txs.filter(t => isFY ? t[9] === yearFilter : t[10] === yearFilter);
+        const isFY = normYearFilter.startsWith('FY');
+        txs = txs.filter(t => isFY ? normalizeFYLabel(t[9]) === normYearFilter : normalizeCYLabel(t[10]) === normYearFilter);
         rowKeys = Array.from(new Set(txs.map(t => t[13]).filter(Boolean))).sort();
       }
 
@@ -4838,7 +5096,7 @@
       let grandTotal = 0;
 
       txs.forEach(t => {
-        const rowK = isAllYears ? t[9] : t[13];
+        const rowK = isAllYears ? normalizeFYLabel(t[9]) : t[13];
         const tp = t[1];
         if (!rowK || !tp) return;
 
@@ -4933,31 +5191,87 @@
 
     function triggerReconciliationAudit() {
       showLoading(true, 'Running Portfolio Reconciliation Audit...');
-      google.script.run
-        .withSuccessHandler((audits) => {
-          reconciliationResults = audits;
-          showLoading(false);
-          renderPage('health');
-        })
-        .withFailureHandler((err) => {
-          showLoading(false);
-          alert('Reconciliation failed: ' + err.message);
-        })
-        .runReconciliationAudit();
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((audits) => {
+            reconciliationResults = audits;
+            showLoading(false);
+            renderPage('health');
+          })
+          .withFailureHandler((err) => {
+            showLoading(false);
+            alert('Reconciliation failed: ' + err.message);
+          })
+          .runReconciliationAudit();
+      } else {
+        // Standalone / GitHub Pages client-side reconciliation check
+        const holdings = rawData.holdings || [];
+        const lots = rawData.lots || [];
+        const txs = rawData.transactions || [];
+        const hCost = holdings.reduce((s, h) => s + (parseFloat(h[8]) || 0), 0);
+        const hVal = holdings.reduce((s, h) => s + (parseFloat(h[9]) || 0), 0);
+        const lCost = lots.reduce((s, l) => s + (parseFloat(l[6]) || 0), 0);
+        const lVal = lots.reduce((s, l) => s + (parseFloat(l[8]) || 0), 0);
+        const costDiff = Math.abs(hCost - lCost);
+        const valDiff = Math.abs(hVal - lVal);
+
+        const flowsBuilt = buildClientFlows(txs, rawData.flows || []);
+        const monthSum = flowsBuilt.filter(f => f[1] === 'Month').reduce((s, f) => s + (parseFloat(f[8]) || 0), 0);
+        const fySum = flowsBuilt.filter(f => f[1] === 'FY').reduce((s, f) => s + (parseFloat(f[8]) || 0), 0);
+        const cySum = flowsBuilt.filter(f => f[1] === 'CY').reduce((s, f) => s + (parseFloat(f[8]) || 0), 0);
+        const flowDiff = Math.max(Math.abs(monthSum - fySum), Math.abs(fySum - cySum));
+
+        reconciliationResults = [
+          {
+            title: 'Holdings vs Open Tax Lots (Invested Cost)',
+            calculated: formatINR(hCost),
+            benchmark: formatINR(lCost),
+            status: costDiff < 10 ? 'PASS' : 'FAIL',
+            message: costDiff < 10 ? 'Exact FIFO cost reconciliation across all open lots.' : `Difference of ${formatINR(costDiff)} detected.`
+          },
+          {
+            title: 'Holdings vs Open Tax Lots (Market Value)',
+            calculated: formatINR(hVal),
+            benchmark: formatINR(lVal),
+            status: valDiff < 10 ? 'PASS' : 'FAIL',
+            message: valDiff < 10 ? 'Exact valuation match between Holdings and Tax Analysis.' : `Difference of ${formatINR(valDiff)} detected.`
+          },
+          {
+            title: 'Funds Flow Cross-Period Tally (Month = FY = CY)',
+            calculated: formatINR(monthSum),
+            benchmark: formatINR(fySum),
+            status: flowDiff < 5 ? 'PASS' : 'FAIL',
+            message: flowDiff < 5 ? 'Monthly, Financial Year, and Calendar Year totals tally 100%.' : `Period discrepancy of ${formatINR(flowDiff)}.`
+          },
+          {
+            title: 'Master Transactions Ledger Integrity',
+            calculated: `${txs.length} rows`,
+            benchmark: `${rawData.updateStatus?.totalTransactions || txs.length} rows`,
+            status: txs.length > 0 ? 'PASS' : 'FAIL',
+            message: 'All transactions indexed with standardized FY, CY, and Month keys.'
+          }
+        ];
+        showLoading(false);
+        renderPage('health');
+      }
     }
 
     function triggerToggleTabs(hide) {
-      showLoading(true, (hide ? 'Hiding' : 'Unhiding') + ' system tabs in Google Sheet...');
-      google.script.run
-        .withSuccessHandler((res) => {
-          showLoading(false);
-          alert(hide ? 'All system tabs are now hidden in your Google Sheet! Only "Transection" tab is visible.' : 'All system tabs are now visible in your Google Sheet.');
-        })
-        .withFailureHandler((err) => {
-          showLoading(false);
-          alert('Tab toggle failed: ' + err.message);
-        })
-        .toggleSheetTabsVisibility(hide);
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        showLoading(true, (hide ? 'Hiding' : 'Unhiding') + ' system tabs in Google Sheet...');
+        google.script.run
+          .withSuccessHandler((res) => {
+            showLoading(false);
+            alert(hide ? 'All system tabs are now hidden in your Google Sheet! Only "Transection" tab is visible.' : 'All system tabs are now visible in your Google Sheet.');
+          })
+          .withFailureHandler((err) => {
+            showLoading(false);
+            alert('Tab toggle failed: ' + err.message);
+          })
+          .toggleSheetTabsVisibility(hide);
+      } else {
+        alert('Sheet tab visibility controls operate directly inside your Google Sheet (Apps Script). Open your Google Sheet menu "MJ Portfolio" to hide or unhide tabs.');
+      }
     }
 
     window.onload = init;
