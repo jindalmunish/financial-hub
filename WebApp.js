@@ -551,6 +551,232 @@ function auditWholeTransectionSheet() {
   return processTransectionImportAndAudit_(ss, '', 'MJ', 'AUTO', true, true);
 }
 
+function deleteTransactionRow(payload) {
+  payload = payload || {};
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName('Transection');
+  var rowNum = parseInt(payload.rowNum, 10);
+  if (!sheet || !rowNum || rowNum < 2 || rowNum > sheet.getLastRow()) {
+    return { status: 'ERROR', message: 'Invalid row number #' + rowNum };
+  }
+  var rowVals = sheet.getRange(rowNum, 1, 1, 9).getValues()[0];
+  var norm = normalizeTxRow_(rowVals, rowNum);
+  if (payload.expectedWho && norm.who !== String(payload.expectedWho).toUpperCase()) {
+    return { status: 'ERROR', message: 'Safety check failed: investor mismatch on Row #' + rowNum };
+  }
+  if (payload.expectedDate && norm.dateStr !== String(payload.expectedDate)) {
+    return { status: 'ERROR', message: 'Safety check failed: date mismatch on Row #' + rowNum };
+  }
+  sheet.deleteRow(rowNum);
+  SpreadsheetApp.flush();
+  var res = processTransectionImportAndAudit_(ss, '', 'MJ', 'AUTO', true, true);
+  try { res.dashboardData = getDashboardData(readPricesMap_(ss)); } catch (e) {}
+  return res;
+}
+
+function reconcileHoldingsSnapshot(payload) {
+  payload = payload || {};
+  var ss = getSpreadsheet_();
+  var rawText = String(payload.rawText || '');
+  var whoFilter = String(payload.whoFilter || 'MJ').trim().toUpperCase();
+  var assetScope = String(payload.assetScope || 'AUTO').trim();
+
+  var aliasToCanonical = {};
+  var canonicalDisplay = {};
+  function registerAliases(cid, disp, aliases) {
+    if (!canonicalDisplay[cid]) canonicalDisplay[cid] = disp;
+    for (var i = 0; i < aliases.length; i++) {
+      var k = normalizeSchemeKey_(aliases[i]);
+      if (k) aliasToCanonical[k] = cid;
+      var rl = String(aliases[i] || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (rl) aliasToCanonical[rl] = cid;
+    }
+  }
+
+  try {
+    var sm = ss.getSheetByName('Share_Master');
+    if (sm && sm.getLastRow() > 1) {
+      var sv = sm.getRange(2, 1, sm.getLastRow() - 1, 4).getValues();
+      for (var s = 0; s < sv.length; s++) {
+        var rN = String(sv[s][0] || '').trim(), sN = String(sv[s][1] || '').trim(), sy = String(sv[s][2] || '').trim();
+        registerAliases('SH_' + normalizeSchemeKey_(sN || rN), sN || rN, [rN, sN, sy, sy.replace(/^NSE:|^BSE:/i, '')]);
+      }
+    }
+  } catch (e1) {}
+
+  try {
+    var fm = ss.getSheetByName('Fund_Master');
+    if (fm && fm.getLastRow() > 1) {
+      var fv = fm.getRange(2, 1, fm.getLastRow() - 1, 4).getValues();
+      for (var f = 0; f < fv.length; f++) {
+        var sn2 = String(fv[f][0] || '').trim(), fn2 = String(fv[f][1] || '').trim(), cd2 = String(fv[f][2] || '').trim(), isin2 = String(fv[f][3] || '').trim();
+        registerAliases('MF_' + normalizeSchemeKey_(sn2 || fn2), sn2 || fn2, [sn2, fn2, cd2, isin2]);
+      }
+    }
+  } catch (e2) {}
+
+  function resolveCid(name, typeHint, isinHint) {
+    if (isinHint) {
+      var ik = String(isinHint).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (aliasToCanonical[ik]) return aliasToCanonical[ik];
+    }
+    var rk = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (aliasToCanonical[rk]) return aliasToCanonical[rk];
+    var nk = normalizeSchemeKey_(name);
+    if (aliasToCanonical[nk]) return aliasToCanonical[nk];
+    for (var ak in aliasToCanonical) {
+      if (ak.length >= 8 && nk.length >= 8 && (ak.indexOf(nk) !== -1 || nk.indexOf(ak) !== -1)) return aliasToCanonical[ak];
+    }
+    return ((typeHint === 'Shares') ? 'SH_' : 'MF_') + (nk || rk);
+  }
+
+  var txSheet = ss.getSheetByName('Transection');
+  var txLast = txSheet ? txSheet.getLastRow() : 1;
+  var txRaw = txLast > 1 ? txSheet.getRange(2, 1, txLast - 1, 9).getValues() : [];
+  var allNormTx = [];
+  for (var i = 0; i < txRaw.length; i++) {
+    if (!txRaw[i][0] && !txRaw[i][2]) continue;
+    var nt = normalizeTxRow_(txRaw[i], i + 2);
+    if (nt.type === 'PPF' || nt.dir === 'ADMIN') continue;
+    if (whoFilter !== 'ALL' && nt.who !== whoFilter) continue;
+    if (assetScope !== 'AUTO' && nt.type.toLowerCase() !== assetScope.toLowerCase()) continue;
+    allNormTx.push(nt);
+  }
+  allNormTx.sort(function(a, b) {
+    var ta = a.dateObj ? a.dateObj.getTime() : 0, tb = b.dateObj ? b.dateObj.getTime() : 0;
+    if (ta !== tb) return ta - tb;
+    if (a.dir !== b.dir) return a.dir === 'BUY' ? -1 : 1;
+    return a.rowNum - b.rowNum;
+  });
+
+  var lotsByCanon = {};
+  for (var j = 0; j < allNormTx.length; j++) {
+    var t = allNormTx[j];
+    var cid = resolveCid(t.scheme, t.type, '');
+    if (!lotsByCanon[cid]) lotsByCanon[cid] = { canonicalId: cid, displayName: canonicalDisplay[cid] || t.scheme, type: t.type, lots: [] };
+    if (t.dir === 'BUY') {
+      lotsByCanon[cid].lots.push({ units: t.units, unitCost: t.units > 0 ? (t.amount + t.charges) / t.units : t.nav });
+    } else if (t.dir === 'SELL') {
+      var rem = t.units, lArr = lotsByCanon[cid].lots;
+      for (var li = 0; li < lArr.length && rem > 0.0001; li++) {
+        if (lArr[li].units <= 0.0001) continue;
+        var take = Math.min(lArr[li].units, rem);
+        lArr[li].units -= take; rem -= take;
+      }
+    }
+  }
+
+  var systemHoldings = {};
+  for (var ck in lotsByCanon) {
+    var entry = lotsByCanon[ck], sumU = 0, sumC = 0;
+    for (var l = 0; l < entry.lots.length; l++) {
+      if (entry.lots[l].units > 0.0001) { sumU += entry.lots[l].units; sumC += entry.lots[l].units * entry.lots[l].unitCost; }
+    }
+    if (sumU > 0.01) systemHoldings[ck] = { canonicalId: ck, name: entry.displayName, type: entry.type, units: parseFloat(sumU.toFixed(3)), cost: Math.round(sumC) };
+  }
+
+  var lines = rawText.split(/\r?\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+  if (!lines.length) return { status: 'ERROR', message: 'Please paste your MFCentral or Broker holdings snapshot first.' };
+
+  var tabCount = 0, pipeCount = 0;
+  for (var d = 0; d < Math.min(5, lines.length); d++) {
+    tabCount += (lines[d].match(/\t/g) || []).length;
+    pipeCount += (lines[d].match(/\|/g) || []).length;
+  }
+  var delim = tabCount >= 1 ? '\t' : (pipeCount >= 1 ? '|' : ',');
+  var firstCols = splitDelimitedLine_(lines[0], delim);
+  var lowerFirst = firstCols.map(function(c) { return c.toLowerCase(); });
+  var hasHeader = lowerFirst.some(function(c) {
+    return c.indexOf('scheme') !== -1 || c.indexOf('symbol') !== -1 || c.indexOf('script') !== -1 || c.indexOf('units') !== -1 || c.indexOf('qty') !== -1 || c.indexOf('quantity') !== -1 || c.indexOf('invested') !== -1 || c.indexOf('holding') !== -1;
+  });
+
+  var hMap = null, startIdx = 0;
+  if (hasHeader) {
+    startIdx = 1;
+    hMap = { name: -1, isin: -1, units: -1, cost: -1, curVal: -1, avgCost: -1 };
+    for (var h = 0; h < lowerFirst.length; h++) {
+      var hc = lowerFirst[h];
+      if (hMap.name === -1 && (hc.indexOf('scheme') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('instrument') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('company') !== -1)) hMap.name = h;
+      else if (hMap.isin === -1 && hc.indexOf('isin') !== -1) hMap.isin = h;
+      else if (hMap.units === -1 && (hc.indexOf('unit') !== -1 || hc.indexOf('qty') !== -1 || hc.indexOf('quantity') !== -1 || hc.indexOf('balance') !== -1)) hMap.units = h;
+      else if (hMap.cost === -1 && (hc.indexOf('invested') !== -1 || hc.indexOf('cost value') !== -1 || hc.indexOf('buy value') !== -1 || hc.indexOf('purchase value') !== -1 || hc === 'cost')) hMap.cost = h;
+      else if (hMap.curVal === -1 && (hc.indexOf('current value') !== -1 || hc.indexOf('market value') !== -1 || hc.indexOf('cur val') !== -1 || hc === 'value')) hMap.curVal = h;
+      else if (hMap.avgCost === -1 && (hc.indexOf('avg') !== -1 || hc.indexOf('buy price') !== -1)) hMap.avgCost = h;
+    }
+  }
+
+  var pastedAgg = {}, unparsed = [];
+  for (var p = startIdx; p < lines.length; p++) {
+    var cols = splitDelimitedLine_(lines[p], delim);
+    if (cols.length < 2) continue;
+    var pName = '', pIsin = '', pUnits = 0, pCost = 0, pCurVal = 0, pAvg = 0;
+    if (hMap && hMap.name >= 0) {
+      pName = cols[hMap.name] || '';
+      if (hMap.isin >= 0) pIsin = cols[hMap.isin] || '';
+      if (hMap.units >= 0) pUnits = Math.abs(parseCleanNum_(cols[hMap.units]));
+      if (hMap.cost >= 0) pCost = Math.abs(parseCleanNum_(cols[hMap.cost]));
+      if (hMap.curVal >= 0) pCurVal = Math.abs(parseCleanNum_(cols[hMap.curVal]));
+      if (hMap.avgCost >= 0) pAvg = Math.abs(parseCleanNum_(cols[hMap.avgCost]));
+      if (pCost === 0 && pUnits > 0 && pAvg > 0) pCost = pUnits * pAvg;
+    } else {
+      var nums = [];
+      for (var c = 0; c < cols.length; c++) {
+        var v = cols[c];
+        if (!v) continue;
+        if (/^IN[EF][A-Z0-9]{9}$/i.test(v)) { pIsin = v; continue; }
+        var cl = v.replace(/[₹$,\s()%]/g, '').replace(/^Rs\.?/i, '');
+        if (/^-?\d+(\.\d+)?$/.test(cl) && v.indexOf('%') === -1) nums.push(Math.abs(parseCleanNum_(v)));
+        else if (v.indexOf('%') === -1 && v.length > pName.length) pName = v;
+      }
+      if (nums.length >= 1) pUnits = nums[0];
+      if (nums.length >= 2) pCost = nums[1];
+      if (nums.length >= 3) pCurVal = nums[2];
+    }
+    if (!pName || pName.toLowerCase() === 'total' || pName.toLowerCase() === 'grand total') continue;
+    if (pUnits === 0 && pCost === 0 && pCurVal === 0) { unparsed.push({ lineNo: p + 1, raw: lines[p] }); continue; }
+    var guessType = (assetScope !== 'AUTO') ? assetScope : ((pName.toLowerCase().indexOf('fund') !== -1 || pName.toLowerCase().indexOf('direct') !== -1 || pName.toLowerCase().indexOf('regular') !== -1 || pIsin.indexOf('INF') === 0) ? 'MF' : 'Shares');
+    var cidP = resolveCid(pName, guessType, pIsin);
+    if (!pastedAgg[cidP]) pastedAgg[cidP] = { canonicalId: cidP, statementName: pName, type: guessType, units: 0, cost: 0, curVal: 0 };
+    pastedAgg[cidP].units = parseFloat((pastedAgg[cidP].units + pUnits).toFixed(3));
+    pastedAgg[cidP].cost = Math.round(pastedAgg[cidP].cost + pCost);
+    pastedAgg[cidP].curVal = Math.round(pastedAgg[cidP].curVal + pCurVal);
+  }
+
+  var rows = [], matchedSysKeys = {}, stats = { matched: 0, unitGaps: 0, costGaps: 0, missingInSheet: 0, extraInSheet: 0 };
+  for (var pk in pastedAgg) {
+    var st = pastedAgg[pk], sys = systemHoldings[pk];
+    if (sys) {
+      matchedSysKeys[pk] = true;
+      var uDiff = parseFloat((st.units - sys.units).toFixed(3));
+      var cDiff = st.cost > 0 ? Math.round(st.cost - sys.cost) : 0;
+      var status = 'MATCHED', note = 'Units reconciled accurately.';
+      if (Math.abs(uDiff) > 0.05) {
+        status = 'UNIT_GAP'; stats.unitGaps++;
+        note = uDiff > 0 ? ('Sheet is SHORT by ' + Math.abs(uDiff).toFixed(3) + ' units (missing Buy/SIP/Switch-In)') : ('Sheet has EXCESS ' + Math.abs(uDiff).toFixed(3) + ' units (missing Sell or duplicate Buy)');
+      } else if (st.cost > 0 && Math.abs(cDiff) > 100) {
+        status = 'COST_GAP'; stats.costGaps++;
+        note = 'Units match, but Invested Cost differs by ₹' + Math.abs(cDiff).toLocaleString('en-IN');
+      } else stats.matched++;
+      rows.push({ status: status, type: sys.type, name: sys.name, statementName: st.statementName, sysUnits: sys.units, stmtUnits: st.units, unitDiff: uDiff, sysCost: sys.cost, stmtCost: st.cost, costDiff: cDiff, stmtCurVal: st.curVal, note: note });
+    } else {
+      stats.missingInSheet++;
+      rows.push({ status: 'MISSING_IN_SHEET', type: st.type, name: st.statementName, statementName: st.statementName, sysUnits: 0, stmtUnits: st.units, unitDiff: st.units, sysCost: 0, stmtCost: st.cost, costDiff: st.cost, stmtCurVal: st.curVal, note: 'Present in Broker/MFCentral statement (' + st.units + ' units), NOT found in Transection sheet!' });
+    }
+  }
+  var pastedTypes = {};
+  for (var pt in pastedAgg) pastedTypes[pastedAgg[pt].type] = true;
+  for (var sk in systemHoldings) {
+    if (matchedSysKeys[sk]) continue;
+    var sh = systemHoldings[sk];
+    if (assetScope === 'AUTO' && Object.keys(pastedTypes).length === 1 && !pastedTypes[sh.type]) continue;
+    stats.extraInSheet++;
+    rows.push({ status: 'EXTRA_IN_SHEET', type: sh.type, name: sh.name, statementName: '--', sysUnits: sh.units, stmtUnits: 0, unitDiff: -sh.units, sysCost: sh.cost, stmtCost: 0, costDiff: -sh.cost, stmtCurVal: 0, note: 'Open in Sheet (' + sh.units + ' units), absent from pasted statement (check for missing Sell/Redemption).' });
+  }
+  var priority = { UNIT_GAP: 1, MISSING_IN_SHEET: 2, EXTRA_IN_SHEET: 3, COST_GAP: 4, MATCHED: 5 };
+  rows.sort(function(a, b) { return (priority[a.status] || 9) - (priority[b.status] || 9); });
+  return { status: 'SUCCESS', checkedAt: Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MMM-yyyy HH:mm:ss') + ' IST', whoFilter: whoFilter, assetScope: assetScope, stats: stats, rows: rows, unparsedCount: unparsed.length, unparsed: unparsed };
+}
+
 function processTransectionImportAndAudit_(ss, rawText, defaultWho, defaultType, skipZeroAdmin, dryRun) {
   var sheet = ss.getSheetByName('Transection');
   if (!sheet) {
@@ -810,6 +1036,25 @@ function txFingerprint_(item) {
   ].join('|');
 }
 
+function isExactNumericDuplicate_(a, b) {
+  if (a.units === 0 && b.units === 0 && a.amount === 0 && b.amount === 0) return true;
+  if (a.units > 0 && b.units > 0) {
+    var unitsMatch = Math.abs(a.units - b.units) <= 0.05;
+    if (!unitsMatch) return false;
+    if (a.nav > 0 && b.nav > 0) {
+      var navMatch = Math.abs(a.nav - b.nav) <= 0.05;
+      var amtMatch = (a.amount > 0 && b.amount > 0) ? Math.abs(a.amount - b.amount) <= 2.5 : false;
+      return navMatch || amtMatch;
+    }
+    if (a.amount > 0 && b.amount > 0) return Math.abs(a.amount - b.amount) <= 2.5;
+    return true;
+  }
+  if (a.units === 0 && b.units === 0 && a.amount > 0 && b.amount > 0) {
+    return Math.abs(a.amount - b.amount) <= 1.0;
+  }
+  return false;
+}
+
 function findDuplicateTx_(candidate, existingList) {
   for (var i = 0; i < existingList.length; i++) {
     var ex = existingList[i];
@@ -817,17 +1062,12 @@ function findDuplicateTx_(candidate, existingList) {
     if (ex.dateStr !== candidate.dateStr) continue;
     if (ex.dir !== candidate.dir) continue;
 
-    // Scheme match: exact normalized key OR substring match for long MF names
     var schemeMatch = (ex.schemeKey === candidate.schemeKey) ||
       (ex.schemeKey.length >= 8 && candidate.schemeKey.length >= 8 &&
        (ex.schemeKey.indexOf(candidate.schemeKey) !== -1 || candidate.schemeKey.indexOf(ex.schemeKey) !== -1));
     if (!schemeMatch) continue;
 
-    // Numeric match: units within 0.05 OR amount within ₹2
-    var unitsMatch = (candidate.units > 0 && ex.units > 0 && Math.abs(ex.units - candidate.units) <= 0.05);
-    var amtMatch = (candidate.amount > 0 && ex.amount > 0 && Math.abs(ex.amount - candidate.amount) <= 2.5);
-    var bothZero = (candidate.units === 0 && ex.units === 0 && candidate.amount === 0 && ex.amount === 0);
-    if (unitsMatch || amtMatch || bothZero) {
+    if (isExactNumericDuplicate_(candidate, ex)) {
       return ex;
     }
   }
@@ -1067,9 +1307,7 @@ function auditAllTransactions_(rowsList) {
     if (!seenMap[key]) seenMap[key] = [];
     for (var prevIdx = 0; prevIdx < seenMap[key].length; prevIdx++) {
       var prev = seenMap[key][prevIdx];
-      var unitsClose = (r.units > 0 && prev.units > 0 && Math.abs(r.units - prev.units) <= 0.05);
-      var amtClose = (r.amount > 0 && prev.amount > 0 && Math.abs(r.amount - prev.amount) <= 2.5);
-      if (unitsClose || amtClose) {
+      if (isExactNumericDuplicate_(r, prev)) {
         duplicates.push({
           rowA: prev.rowNum,
           rowB: r.rowNum,
@@ -1079,6 +1317,10 @@ function auditAllTransactions_(rowsList) {
           date: r.dateStr,
           desc: r.desc,
           units: r.units,
+          navA: prev.nav,
+          navB: r.nav,
+          amtA: Math.round(prev.amount),
+          amtB: Math.round(r.amount),
           amount: Math.round(r.amount)
         });
       }

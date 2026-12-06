@@ -5413,83 +5413,314 @@
     }
 
     // =========================================================================
-    // 10. UPDATE TRANSACTIONS TAB (Smart Paste Import, Deduplication & Audit)
+    // 10. UPDATE TRANSACTIONS TAB (2 SUB-TABS: IMPORT/AUDIT + HOLDINGS RECONCILE)
     // =========================================================================
+    let txSubTab = 'import'; // 'import' | 'reconcile'
     let lastTxImportResult = null;
+    let lastReconcileResult = null;
     let savedTxPasteText = '';
+    let savedReconcilePasteText = '';
+
+    function switchTxSubTab(sub) {
+      const box1 = document.getElementById('txPasteBox');
+      if (box1) savedTxPasteText = box1.value;
+      const box2 = document.getElementById('reconcilePasteBox');
+      if (box2) savedReconcilePasteText = box2.value;
+      txSubTab = sub;
+      renderImportTransactions(document.getElementById('appContent'));
+    }
 
     function renderImportTransactions(app) {
-      app.innerHTML = `
-        <div class="card" style="margin-bottom:20px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-            <div>
+      const isImport = txSubTab === 'import';
+      const subNav = `
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:6px; border-radius:12px; background:var(--table-stripe); border:1px solid var(--card-border);">
+          <button onclick="switchTxSubTab('import')" class="btn ${isImport ? '' : 'btn-outline'}" style="padding:9px 16px; font-size:13px; font-weight:700; ${isImport ? 'background:var(--primary); color:#fff;' : ''}">
+            📥 1. Import &amp; Audit Transactions
+          </button>
+          <button onclick="switchTxSubTab('reconcile')" class="btn ${!isImport ? '' : 'btn-outline'}" style="padding:9px 16px; font-size:13px; font-weight:700; ${!isImport ? 'background:var(--primary); color:#fff;' : ''}">
+            ⚖️ 2. Reconcile Portfolio (vs MFCentral / Broker)
+          </button>
+        </div>
+      `;
+
+      if (isImport) {
+        app.innerHTML = subNav + `
+          <div class="card" style="margin-bottom:20px;">
+            <div style="margin-bottom:14px;">
               <h2 style="font-size:18px; font-weight:800; color:var(--text); margin-bottom:4px;">📥 Smart Transaction Updater &amp; Whole-Ledger Auditor</h2>
               <p style="font-size:13px; color:var(--text-muted); line-height:1.5;">
-                Copy-paste rows directly from <strong>MFCentral</strong>, <strong>Broker Tradebooks (Zerodha, Groww, Sharekhan, etc.)</strong>, or <strong>Excel / Google Sheets</strong>.
-                Only genuinely new entries are appended to your master <code>Transection</code> sheet — duplicates are automatically skipped, the entire ledger is audited for duplicates &amp; gaps, and your portfolio refreshes immediately.
+                Copy-paste rows directly from <strong>MFCentral</strong>, <strong>Broker Tradebooks</strong>, or <strong>Excel / Google Sheets</strong>.
+                Only genuinely new entries are added to <code>Transection</code> — exact duplicates (matching Date + Units + Price/Amount) are skipped, same-day trades at different prices are preserved, and <strong>nothing is ever deleted without your explicit confirmation</strong>.
               </p>
             </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:14px; padding:12px; border-radius:10px; background:var(--table-stripe); border:1px solid var(--card-border);">
+              <div>
+                <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Investor (if not in paste)</label>
+                <select id="txImportWho" style="width:100%;">
+                  <option value="MJ">MJ (Munish)</option>
+                  <option value="JJ">JJ (Janvi)</option>
+                  <option value="SK">SK</option>
+                  <option value="SG">SG</option>
+                  <option value="GJ">GJ</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Asset Type (if not in paste)</label>
+                <select id="txImportType" style="width:100%;">
+                  <option value="AUTO">Auto-Detect (Recommended)</option>
+                  <option value="MF">Mutual Fund (MF)</option>
+                  <option value="Shares">Shares / ETF</option>
+                  <option value="PPF">PPF</option>
+                </select>
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; padding-bottom:6px;">
+                  <input type="checkbox" id="txSkipZeroAdmin" checked style="width:16px; height:16px; accent-color:var(--primary);" />
+                  Skip zero-unit KYC / Nominee rows
+                </label>
+              </div>
+            </div>
+
+            <div style="margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <label for="txPasteBox" style="font-size:12px; font-weight:700; color:var(--text);">Paste Entries Below (Tab, Comma, or Pipe separated — with or without header row):</label>
+                <button class="btn btn-outline btn-sm" onclick="document.getElementById('txPasteBox').value=''; savedTxPasteText='';" style="padding:4px 10px; font-size:11px;">Clear Box</button>
+              </div>
+              <textarea id="txPasteBox" rows="8" placeholder="Paste directly from MFCentral, Broker Tradebook, or Excel/Google Sheets..." style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:'JetBrains Mono', monospace; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <button class="btn" style="background:#059669; color:#ffffff; padding:10px 18px; font-size:13px; font-weight:700;" onclick="executeTransactionImport(false)">
+                🚀 Parse, Update Sheet &amp; Audit Portfolio
+              </button>
+              <button class="btn btn-outline" style="padding:10px 16px; font-size:13px;" onclick="executeTransactionImport(true)">
+                👁 Preview Only (Dry Run)
+              </button>
+              <button class="btn btn-outline" style="padding:10px 16px; font-size:13px; border-color:var(--primary); color:var(--primary);" onclick="executeWholeSheetAudit()">
+                🔍 Audit Whole Sheet (No Paste Needed)
+              </button>
+            </div>
           </div>
 
-          <!-- Controls Row -->
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:14px; padding:12px; border-radius:10px; background:var(--table-stripe); border:1px solid var(--card-border);">
-            <div>
-              <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Investor (if not in paste)</label>
-              <select id="txImportWho" style="width:100%;">
-                <option value="MJ">MJ (Munish)</option>
-                <option value="JJ">JJ (Janvi)</option>
-                <option value="SK">SK</option>
-                <option value="SG">SG</option>
-                <option value="GJ">GJ</option>
-              </select>
+          <div id="txImportResultPanel"></div>
+        `;
+        const box = document.getElementById('txPasteBox');
+        if (box && savedTxPasteText) box.value = savedTxPasteText;
+        if (lastTxImportResult) renderImportSummaryUI(lastTxImportResult);
+      } else {
+        app.innerHTML = subNav + `
+          <div class="card" style="margin-bottom:20px;">
+            <div style="margin-bottom:14px;">
+              <h2 style="font-size:18px; font-weight:800; color:var(--text); margin-bottom:4px;">⚖️ Live Holdings Reconciliation (vs MFCentral &amp; Broker Statement)</h2>
+              <p style="font-size:13px; color:var(--text-muted); line-height:1.5;">
+                Paste your <strong>current portfolio holdings as of today</strong> from <strong>MFCentral</strong> or your <strong>Broker Demat Holdings</strong>.
+                The engine calculates live FIFO open units &amp; invested cost directly from your Google Sheet <code>Transection</code> tab and highlights every <strong>Unit Gap</strong>, <strong>Cost Gap</strong>, <strong>Missing Holding</strong>, or <strong>Extra Open Holding</strong>.
+              </p>
             </div>
-            <div>
-              <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Asset Type (if not in paste)</label>
-              <select id="txImportType" style="width:100%;">
-                <option value="AUTO">Auto-Detect (Recommended)</option>
-                <option value="MF">Mutual Fund (MF)</option>
-                <option value="Shares">Shares / ETF</option>
-                <option value="PPF">PPF</option>
-              </select>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px; padding:12px; border-radius:10px; background:var(--table-stripe); border:1px solid var(--card-border);">
+              <div>
+                <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Investor Scope</label>
+                <select id="reconcileWho" style="width:100%;">
+                  <option value="MJ">MJ (Munish)</option>
+                  <option value="JJ">JJ (Janvi)</option>
+                  <option value="ALL">All Family Combined</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Asset Scope</label>
+                <select id="reconcileScope" style="width:100%;">
+                  <option value="AUTO">Auto-Detect from Paste (Recommended)</option>
+                  <option value="MF">Mutual Funds Only (MFCentral)</option>
+                  <option value="Shares">Shares / ETFs Only (Broker Demat)</option>
+                </select>
+              </div>
             </div>
-            <div style="display:flex; align-items:flex-end;">
-              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; padding-bottom:6px;">
-                <input type="checkbox" id="txSkipZeroAdmin" checked style="width:16px; height:16px; accent-color:var(--primary);" />
-                Skip zero-unit KYC / Nominee rows
-              </label>
+
+            <div style="margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <label for="reconcilePasteBox" style="font-size:12px; font-weight:700; color:var(--text);">Paste Holdings Table As Of Today (Tab / Comma / Pipe separated — headers recommended):</label>
+                <button class="btn btn-outline btn-sm" onclick="document.getElementById('reconcilePasteBox').value=''; savedReconcilePasteText='';" style="padding:4px 10px; font-size:11px;">Clear Box</button>
+              </div>
+              <textarea id="reconcilePasteBox" rows="8" placeholder="Examples you can paste directly:&#10;• MFCentral Holdings:  Scheme Name    Units    Invested Value    Current Value&#10;                       Parag Parikh Flexi Cap Fund - Direct Plan - Growth    1245.678    105000    120032&#10;• Broker Holdings:     Symbol    Qty    Avg Price    LTP    Current Value&#10;                       RELIANCE    50    1280.00    1341.60    67080" style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:'JetBrains Mono', monospace; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <button class="btn" style="background:var(--primary); color:#ffffff; padding:10px 20px; font-size:13px; font-weight:700;" onclick="executeHoldingsReconciliation()">
+                ⚖️ Reconcile Against Live Google Sheet
+              </button>
             </div>
           </div>
 
-          <!-- Paste Textbox -->
-          <div style="margin-bottom:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label for="txPasteBox" style="font-size:12px; font-weight:700; color:var(--text);">Paste Entries Below (Tab, Comma, or Pipe separated — with or without header row):</label>
-              <button class="btn btn-outline btn-sm" onclick="document.getElementById('txPasteBox').value=''; savedTxPasteText='';" style="padding:4px 10px; font-size:11px;">Clear Box</button>
-            </div>
-            <textarea id="txPasteBox" rows="8" placeholder="Examples you can paste directly (multiple lines supported):&#10;• MFCentral:  Parag Parikh Flexi Cap Fund - Direct Plan - Growth   04-Dec-2026   SIP Purchase   10,000   96.3596   103.778&#10;• Broker:     Reliance   04-Dec-2026   Buy   10   1341.60   13416   18.50&#10;• Sheet Row:  MJ   MF   ICICI Prudential Nifty 50 Index Fund   SIP   04-Dec-2026   272.11   36.750   10000   0" style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:'JetBrains Mono', monospace; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
-          </div>
+          <div id="reconcileResultPanel"></div>
+        `;
+        const box2 = document.getElementById('reconcilePasteBox');
+        if (box2 && savedReconcilePasteText) box2.value = savedReconcilePasteText;
+        if (lastReconcileResult) renderReconcileSummaryUI(lastReconcileResult);
+      }
+    }
 
-          <!-- Action Buttons -->
-          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-            <button class="btn" style="background:#059669; color:#ffffff; padding:10px 18px; font-size:13px; font-weight:700;" onclick="executeTransactionImport(false)">
-              🚀 Parse, Update Sheet &amp; Audit Portfolio
-            </button>
-            <button class="btn btn-outline" style="padding:10px 16px; font-size:13px;" onclick="executeTransactionImport(true)">
-              👁 Preview Only (Dry Run)
-            </button>
-            <button class="btn btn-outline" style="padding:10px 16px; font-size:13px; border-color:var(--primary); color:var(--primary);" onclick="executeWholeSheetAudit()">
-              🔍 Audit Whole Sheet (No Paste Needed)
-            </button>
+    async function confirmAndDeleteDuplicateRow(rowNum, who, dateStr, amount, scheme) {
+      const ok = window.confirm(
+        'CONFIRM PERMANENT DELETE:\n\n' +
+        'Are you sure you want to delete Sheet Row #' + rowNum + ' from Transection?\n\n' +
+        '• Investor: ' + who + '\n' +
+        '• Scheme/Type: ' + scheme + '\n' +
+        '• Date: ' + dateStr + '\n' +
+        '• Amount: ₹' + Math.round(amount).toLocaleString('en-IN') + '\n\n' +
+        'Click OK to delete this duplicate row, or Cancel to keep both rows.'
+      );
+      if (!ok) return;
+
+      showLoading(true, 'Deleting confirmed duplicate Row #' + rowNum + ' & re-auditing sheet...');
+      const payload = { rowNum, expectedWho: who, expectedDate: dateStr, expectedAmount: amount };
+      try {
+        let res = null;
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.deleteTransactionRow === 'function') {
+          res = await new Promise((resolve, reject) => {
+            google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).deleteTransactionRow(payload);
+          });
+        } else {
+          const resp = await fetch(MARKET_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(Object.assign({ action: 'deleteTransactionRow', pin: MASTER_PIN }, payload))
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          res = await resp.json();
+        }
+        showLoading(false);
+        if (!res || res.status !== 'SUCCESS') {
+          alert('Delete aborted: ' + (res && res.message ? res.message : 'Unknown error'));
+          return;
+        }
+        lastTxImportResult = res;
+        if (res.dashboardData) {
+          rawData = res.dashboardData;
+          populateDynamicSelectors(rawData);
+          updateHeaderMetrics();
+        }
+        renderImportSummaryUI(res);
+      } catch (err) {
+        showLoading(false);
+        alert('Delete failed: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    async function executeHoldingsReconciliation() {
+      const box = document.getElementById('reconcilePasteBox');
+      const rawText = box ? box.value.trim() : '';
+      savedReconcilePasteText = rawText;
+      if (!rawText) {
+        alert('Please paste your current MFCentral or Broker holdings snapshot first.');
+        return;
+      }
+      const whoFilter = (document.getElementById('reconcileWho') || {}).value || 'MJ';
+      const assetScope = (document.getElementById('reconcileScope') || {}).value || 'AUTO';
+
+      showLoading(true, 'Reconciling pasted statement against live Google Sheet FIFO holdings...');
+      const payload = { rawText, whoFilter, assetScope };
+
+      try {
+        let res = null;
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.reconcileHoldingsSnapshot === 'function') {
+          res = await new Promise((resolve, reject) => {
+            google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).reconcileHoldingsSnapshot(payload);
+          });
+        } else {
+          const resp = await fetch(MARKET_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(Object.assign({ action: 'reconcileHoldings', pin: MASTER_PIN }, payload))
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          res = await resp.json();
+        }
+        showLoading(false);
+        if (!res || res.status !== 'SUCCESS') {
+          alert('Reconciliation failed: ' + (res && res.message ? res.message : 'Unknown error'));
+          return;
+        }
+        lastReconcileResult = res;
+        renderReconcileSummaryUI(res);
+      } catch (err) {
+        showLoading(false);
+        alert('Reconciliation error: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    function renderReconcileSummaryUI(res) {
+      const panel = document.getElementById('reconcileResultPanel');
+      if (!panel || !res) return;
+      const st = res.stats || {};
+      const totalGaps = (st.unitGaps || 0) + (st.missingInSheet || 0) + (st.extraInSheet || 0);
+      const allClean = totalGaps === 0 && (st.costGaps || 0) === 0;
+
+      const badgeMap = {
+        MATCHED: '<span style="padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; background:rgba(5,150,105,0.14); color:#047857;">✅ MATCHED</span>',
+        UNIT_GAP: '<span style="padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; background:rgba(220,38,38,0.14); color:#be123c;">⚠️ UNIT GAP</span>',
+        COST_GAP: '<span style="padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; background:rgba(217,119,6,0.16); color:#b45309;">⚠️ COST GAP</span>',
+        MISSING_IN_SHEET: '<span style="padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; background:rgba(220,38,38,0.18); color:#be123c;">❌ MISSING IN SHEET</span>',
+        EXTRA_IN_SHEET: '<span style="padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; background:rgba(217,119,6,0.18); color:#b45309;">❓ EXTRA IN SHEET</span>'
+      };
+
+      let html = `
+        <div class="card" style="margin-bottom:18px; border-left:4px solid ${allClean ? '#059669' : '#dc2626'}; background:${allClean ? 'rgba(5,150,105,0.09)' : 'rgba(220,38,38,0.07)'};">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <strong style="font-size:15px; color:var(--text);">
+              ${allClean ? '✅ 100% Reconciled — Zero Unit or Cost Gaps!' : '⚠️ Reconciliation Complete — ' + totalGaps + ' Unit/Holding Gap(s) & ' + (st.costGaps || 0) + ' Cost Gap(s) Detected'}
+            </strong>
+            <span style="font-size:12px; color:var(--text-muted);">Scope: <strong>${escapeHtmlTx(res.whoFilter)}</strong> &bull; Checked: ${escapeHtmlTx(res.checkedAt)}</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-top:14px;">
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Matched</div><div class="metric-val positive">${st.matched || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Unit Gaps</div><div class="metric-val ${(st.unitGaps||0)>0?'negative':'positive'}">${st.unitGaps || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Cost Gaps</div><div class="metric-val ${(st.costGaps||0)>0?'negative':'positive'}" style="${(st.costGaps||0)>0?'color:var(--warning);':''}">${st.costGaps || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Missing in Sheet</div><div class="metric-val ${(st.missingInSheet||0)>0?'negative':'positive'}">${st.missingInSheet || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Extra in Sheet</div><div class="metric-val ${(st.extraInSheet||0)>0?'negative':'positive'}" style="${(st.extraInSheet||0)>0?'color:var(--warning);':''}">${st.extraInSheet || 0}</div></div>
           </div>
         </div>
 
-        <!-- Results & Audit Summary Container -->
-        <div id="txImportResultPanel"></div>
+        <div class="card">
+          <h3 style="font-size:15px; font-weight:800; color:var(--text); margin-bottom:10px;">📋 Holding-by-Holding Reconciliation Matrix (${(res.rows || []).length} Holdings)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Type</th>
+                  <th>Holding / Scheme</th>
+                  <th style="text-align:right;">Sheet Units</th>
+                  <th style="text-align:right;">Statement Units</th>
+                  <th style="text-align:right;">Unit Gap</th>
+                  <th style="text-align:right;">Sheet Cost</th>
+                  <th style="text-align:right;">Statement Cost</th>
+                  <th>Diagnostic Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(res.rows || []).map(r => `
+                  <tr>
+                    <td style="white-space:nowrap;">${badgeMap[r.status] || r.status}</td>
+                    <td>${escapeHtmlTx(r.type)}</td>
+                    <td><strong>${escapeHtmlTx(r.name)}</strong></td>
+                    <td style="text-align:right; font-family:'JetBrains Mono',monospace;">${Number(r.sysUnits || 0).toFixed(3)}</td>
+                    <td style="text-align:right; font-family:'JetBrains Mono',monospace;">${Number(r.stmtUnits || 0).toFixed(3)}</td>
+                    <td style="text-align:right; font-family:'JetBrains Mono',monospace; font-weight:800; color:${Math.abs(r.unitDiff||0)>0.05 ? 'var(--danger)' : 'var(--success)'};">
+                      ${(r.unitDiff > 0 ? '+' : '') + Number(r.unitDiff || 0).toFixed(3)}
+                    </td>
+                    <td style="text-align:right;">${formatINR(r.sysCost || 0)}</td>
+                    <td style="text-align:right;">${r.stmtCost > 0 ? formatINR(r.stmtCost) : '--'}</td>
+                    <td style="font-size:12px; color:var(--text-muted);">${escapeHtmlTx(r.note)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
       `;
-
-      const box = document.getElementById('txPasteBox');
-      if (box && savedTxPasteText) box.value = savedTxPasteText;
-      if (lastTxImportResult) renderImportSummaryUI(lastTxImportResult);
+      panel.innerHTML = html;
     }
 
     async function executeTransactionImport(dryRun) {
@@ -5734,10 +5965,10 @@
       } else {
         html += `
           <div style="margin-bottom:14px;">
-            <div style="font-size:13px; font-weight:700; color:var(--danger); margin-bottom:6px;">⚠ Existing Duplicate Pairs Detected in Sheet (${audit.duplicates.length}):</div>
+            <div style="font-size:13px; font-weight:700; color:var(--danger); margin-bottom:6px;">⚠ Suspected Exact Duplicate Pairs Detected in Sheet (${audit.duplicates.length}) — Review Before Any Deletion:</div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Sheet Rows</th><th>Who</th><th>Type</th><th>Date</th><th>Scheme / Script</th><th>Description</th><th style="text-align:right;">Units</th><th style="text-align:right;">Amount</th></tr></thead>
+                <thead><tr><th>Sheet Rows</th><th>Who</th><th>Type</th><th>Date</th><th>Scheme / Script</th><th style="text-align:right;">Units</th><th style="text-align:right;">Row A (Price / Amt)</th><th style="text-align:right;">Row B (Price / Amt)</th><th>Action (Asks Confirmation)</th></tr></thead>
                 <tbody>
                   ${audit.duplicates.map(dup => `
                     <tr>
@@ -5746,9 +5977,14 @@
                       <td>${escapeHtmlTx(dup.type)}</td>
                       <td style="white-space:nowrap;">${escapeHtmlTx(dup.date)}</td>
                       <td>${escapeHtmlTx(dup.scheme)}</td>
-                      <td>${escapeHtmlTx(dup.desc)}</td>
                       <td style="text-align:right;">${Number(dup.units || 0).toFixed(3)}</td>
-                      <td style="text-align:right; font-weight:700;">${formatINR(dup.amount)}</td>
+                      <td style="text-align:right;">${dup.navA > 0 ? formatNAV(dup.navA) + ' / ' : ''}${formatINR(dup.amtA || dup.amount)}</td>
+                      <td style="text-align:right;">${dup.navB > 0 ? formatNAV(dup.navB) + ' / ' : ''}${formatINR(dup.amtB || dup.amount)}</td>
+                      <td>
+                        <button class="btn btn-outline btn-sm" style="border-color:var(--danger); color:var(--danger); padding:4px 8px; font-size:11px;" onclick="confirmAndDeleteDuplicateRow(${dup.rowB}, '${escapeHtmlTx(dup.who)}', '${escapeHtmlTx(dup.date)}', ${Math.round(dup.amtB || dup.amount || 0)}, '${escapeHtmlTx(dup.scheme).replace(/'/g, '')}')">
+                          🗑 Delete Row #${dup.rowB}
+                        </button>
+                      </td>
                     </tr>
                   `).join('')}
                 </tbody>
