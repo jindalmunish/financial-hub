@@ -1,0 +1,53 @@
+name: Daily Market Depth & Portfolio Quotes Sync
+
+on:
+  schedule:
+    # Mon-Fri 07:00 AM IST (01:30 UTC)
+    - cron: '30 1 * * 1-5'
+    # Mon-Fri 06:30 PM IST (13:00 UTC) - after NSE & IBJA PM close
+    - cron: '0 13 * * 1-5'
+    # Mon-Fri 09:30 PM IST (16:00 UTC) - after late AMFI NAV publishing
+    - cron: '0 16 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install requests
+        run: pip install requests
+
+      - name: Fetch official NSE, IBJA, Yahoo & AMFI data
+        run: python scripts/sync_market_data.py
+
+      - name: Commit & push updated JSON feeds to main and gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/market_depth_latest.json data/live_quotes_latest.json
+          if git diff --staged --quiet; then
+            echo "No changes in market data JSON."
+          else
+            git commit -m "chore(data): auto-sync official NSE/IBJA/AMFI market data"
+            git push origin main
+            git push origin main:gh-pages
+          fi
+
+      - name: Trigger Google Sheet Master Sync via Apps Script webhook
+        run: |
+          echo "Triggering Market Depth Google Sheet auto-sync..."
+          curl -s -L --max-time 45 "https://script.google.com/macros/s/AKfycbwt7K6hbpNXjEqvFsf2vW9Q-zhXx9-ClapvCWX8znqGwLscmeoO7UH3FBwIp041jd2FpA/exec?action=syncFromFeed" | head -c 500
+          echo ""

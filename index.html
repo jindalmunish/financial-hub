@@ -607,27 +607,35 @@
   <!-- ========================================================================= -->
   <div id="master-view-market" class="w-full">
     
-    <!-- Sub-Ticker & Market Status -->
-    <div class="bg-slate-950/90 border-b border-slate-800/80 py-2.5 px-4 sm:px-6 w-full">
-      <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center text-xs text-slate-400 gap-2">
-        <div class="flex items-center gap-2.5 truncate">
-          <span id="session-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-          <span id="session-badge"><strong id="session-text" class="text-white font-bold">Latest Session</strong></span>
-          <span>: <strong id="lbl-last-date" class="text-white font-bold">23-Nov-2026</strong></span>
-          <span class="text-slate-600 hidden sm:inline">&bull;</span>
-          <span class="text-slate-400 hidden sm:inline">Prior: <span id="lbl-prev-date" class="text-slate-300">20-Nov-2026</span></span>
-          <span class="text-slate-600 hidden sm:inline">&bull;</span>
-          <span class="hidden sm:inline">Benchmark: <span class="text-slate-300">NSE, RBI & Domestic Bullion</span></span>
+    <!-- Sub-Ticker & Explicit Data-Date Clarity Banner -->
+    <div class="bg-slate-950/95 border-b border-slate-800/90 py-2.5 px-4 sm:px-6 w-full">
+      <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center text-xs text-slate-400 gap-2.5">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs sm:text-sm">
+            <span id="session-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+            <span class="text-slate-300 font-semibold">Market Data As Of:</span>
+            <strong id="lbl-last-date" class="text-emerald-300 font-black mono">04-Dec-2026</strong>
+            <span id="lbl-live-tag" class="hidden px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">LIVE</span>
+          </div>
+          <span id="session-badge" class="hidden sm:inline text-slate-400"><strong id="session-text" class="text-slate-300 font-semibold">Session Closed</strong></span>
+          <span class="text-slate-400">Prior: <strong id="lbl-prev-date" class="text-slate-200 mono">03-Dec-2026</strong></span>
         </div>
-        <div class="flex items-center gap-3 text-xs shrink-0">
-          <span class="text-slate-400 font-semibold"><strong class="text-rose-400 font-bold">0</strong> (Overheated) &rarr; <strong class="text-emerald-400 font-bold">100</strong> (Good to Buy)</span>
-          <span class="text-slate-600">&bull;</span>
-          <span id="lbl-sync-status" class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Live Benchmarks</span>
-          <button id="btn-refresh" onclick="triggerManualRefresh(false)" class="ml-1 px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 border border-blue-500/30 text-blue-300 hover:text-white transition flex items-center gap-1.5 cursor-pointer" title="Refresh Live Benchmarks">
+        <div class="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+          <span class="text-slate-400 font-semibold hidden md:inline"><strong class="text-rose-400 font-bold">0</strong> (Overheated) &rarr; <strong class="text-emerald-400 font-bold">100</strong> (Good to Buy)</span>
+          <span id="lbl-sync-status" class="text-blue-300 font-semibold"><i class="fa-solid fa-clock"></i> Last Checked: Syncing...</span>
+          <button id="btn-refresh" onclick="triggerManualRefresh(false)" class="ml-1 px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/45 border border-blue-500/40 text-blue-200 hover:text-white transition flex items-center gap-1.5 cursor-pointer" title="Refresh Live Benchmarks from Google Sheets">
             <i id="refresh-icon" class="fa-solid fa-arrows-rotate text-[10px]"></i>
-            <span id="refresh-text" class="text-[11px] font-bold">Refresh</span>
+            <span id="refresh-text" class="text-[11px] font-bold">Refresh Data</span>
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Stale Data Warning Banner (auto-shown if trading session is > 4 days behind) -->
+    <div id="stale-warning-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 py-2 px-4 sm:px-6 w-full">
+      <div class="max-w-7xl mx-auto flex items-center gap-2 text-xs sm:text-sm text-amber-300 font-bold">
+        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+        <span id="stale-warning-text">Data may be older than the latest trading session. Click Refresh Data to sync.</span>
       </div>
     </div>
 
@@ -664,16 +672,21 @@
           
           <!-- LEFT: The ONE Master Headline Score (5 Cols) -->
           <div class="lg:col-span-5 flex flex-col items-center sm:items-start text-center sm:text-left">
-            <span class="text-xs sm:text-sm font-bold uppercase tracking-widest text-blue-400 flex items-center gap-2">
-              <i class="fa-solid fa-compass"></i> Current Market Valuation Stance
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs sm:text-sm font-bold uppercase tracking-widest text-blue-400 flex items-center gap-2">
+                <i class="fa-solid fa-compass"></i> Current Market Valuation Stance
+              </span>
+              <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300 mono">
+                Data Date: <span id="hero-data-date">04-Dec-2026</span>
+              </span>
+            </div>
             
             <!-- Giant Number -->
             <div class="mt-3 flex items-baseline gap-3">
-              <span id="gauge-score" class="text-6xl sm:text-7xl lg:text-8xl font-black text-white mono tracking-tighter">64</span>
+              <span id="gauge-score" class="text-6xl sm:text-7xl lg:text-8xl font-black text-white mono tracking-tighter">62</span>
               <div class="flex flex-col">
                 <span class="text-xl sm:text-2xl font-bold text-slate-400">/ 100</span>
-                <span class="text-xs font-semibold text-emerald-400">Bullish Accumulation</span>
+                <span class="text-xs font-semibold text-emerald-400">Composite Macro Health</span>
               </div>
             </div>
 
@@ -685,8 +698,8 @@
               </span>
             </div>
 
-            <p class="text-sm sm:text-base text-slate-300 leading-relaxed mt-3 max-w-md">
-              India VIX controlled at 17.70 and Large Caps trading at favorable 20.65 P/E. Silver and Large Cap Index tranches offer strong margin of safety.
+            <p id="hero-composite-desc" class="text-sm sm:text-base text-slate-300 leading-relaxed mt-3 max-w-md">
+              Data as of 04-Dec-2026: India VIX 15.06, Nifty 50 P/E 20.93x, Buffett Indicator 135.1%. Favor Large Caps &amp; Silver (GSR 83.1); trim Mid/Smallcaps.
             </p>
           </div>
 
@@ -1249,42 +1262,7 @@
     // -------------------------------------------------------------------------
     
     // Injected Server Data from Apps Script
-    var INITIAL_DATA = {
-      status: "SUCCESS",
-      asOfDate: "23-Nov-2026",
-      lastDate: "23-Nov-2026",
-      prevDate: "20-Nov-2026",
-      updatedAt: "23-Nov-2026 16:00:00 IST",
-      compositeScore: 64,
-      compositeVerdict: "FAVORABLE TO ACCUMULATE",
-      compositeDesc: "India VIX controlled at 17.70 and Large Caps trading at favorable 20.65 P/E. Silver and Large Cap Index tranches offer strong margin of safety.",
-      allocation: {
-        largeCap: 45,
-        midSmall: 15,
-        bullion: 15,
-        debtCash: 25
-      },
-      macroFactors: [
-        { id: "vix", category: "Volatility & Sentiment", name: "India VIX", current: "17.70", prev: "17.32", changePct: 2.19, unit: "pts", score: 67, verdict: "Calm / Controlled", desc: "Sub-18 level indicates calm volatility environment with low hedging anxiety." },
-        { id: "fii", category: "Institutional Liquidity", name: "Net FII / FPI Flows", current: "-₹1,245.80 Cr", prev: "+₹10,308.42 Cr", changePct: -112.09, unit: "Cr", score: 45, verdict: "Net Selling", desc: "Foreign institutions net cash flow: -₹1,245.80 Cr." },
-        { id: "dii", category: "Institutional Liquidity", name: "Net DII Flows", current: "+₹3,450.20 Cr", prev: "-₹4,859.80 Cr", changePct: 171.00, unit: "Cr", score: 75, verdict: "Domestic Buying", desc: "Domestic mutual funds net cash flow: +₹3,450.20 Cr absorbing foreign supply." },
-        { id: "gsec", category: "Macro Interest Rates", name: "India 10Y G-Sec Yield", current: "7.04%", prev: "7.05%", changePct: -0.14, unit: "%", score: 64, verdict: "Stable Anchor", desc: "Benchmark sovereign 10Y borrowing rate holds steady at 7.04%." },
-        { id: "usdinr", category: "Macro Currency", name: "USD / INR Exchange Rate", current: "₹92.90", prev: "₹93.29", changePct: -0.42, unit: "INR", score: 56, verdict: "Rangebound", desc: "Rupee trading steady supported by active RBI foreign exchange buffers." },
-        { id: "crude", category: "Energy & Trade Deficit", name: "Crude Oil (Brent)", current: "$87.20", prev: "$87.40", changePct: -0.23, unit: "$/bbl", score: 74, verdict: "Favorable Range", desc: "Brent crude at $87.20 keeps energy inflation in check." },
-        { id: "gold", category: "Precious Metals", name: "Gold (24K · 10 grams)", current: "₹1,29,531", prev: "₹1,29,531", changePct: 0.00, unit: "₹/10g", score: 58, verdict: "Core Wealth Preserver", desc: "Official IBJA benchmark ₹1,29,531 per 10g (24K purity). Strategic hedge." },
-        { id: "silver", category: "Precious Metals", name: "Silver (999 · 1 Kilogram)", current: "₹1,60,439", prev: "₹1,60,439", changePct: 0.00, unit: "₹/1kg", score: 74, verdict: "Good to Buy (Deep Value)", desc: "Official IBJA benchmark ₹1,60,439 per 1kg. High industrial pull and discount vs gold." },
-        { id: "gsr", category: "Relative Bullion", name: "Gold / Silver Ratio (GSR)", current: "80.74", prev: "80.74", changePct: 0.00, unit: "Ratio", score: 84, verdict: "Silver Deeply Discounted", desc: "At 80.74, Silver is trading at a steep historic discount to Gold. Tactical accumulation favored." },
-        { id: "buffett", category: "Macro Valuation", name: "Buffett Indicator (M-Cap/GDP)", current: "117.2%", prev: "117.8%", changePct: -0.51, unit: "%", score: 44, verdict: "Moderately Elevated", desc: "India total Market Cap to GDP at 117.2%. Moderate froth in small caps." },
-        { id: "yield_gap", category: "Equity Risk Premium", name: "Bond-Equity Yield Gap", current: "-2.20%", prev: "-2.29%", changePct: 3.93, unit: "%", score: 70, verdict: "Favorable Equity ERP", desc: "Equity earnings yield (4.84%) relative to 7.04% G-Sec maintains solid risk premium." }
-      ],
-      indices: [
-        { serial: 1, name: "Nifty 50", close: "25,349.65", prevClose: "25,800.60", changePct: -1.75, pe: "20.65", pb: "3.11", dy: "1.34%", eps: "₹1,227.43", yieldGap: "-2.20%", spread: "1.00x", score: 68, regime: "FAVORABLE / ACCUMULATE", action: "Regular SIP + Lump-sum Tranche 1" },
-        { serial: 2, name: "Nifty Next 50", close: "72,245.40", prevClose: "73,207.25", changePct: -1.31, pe: "17.52", pb: "3.47", dy: "1.39%", eps: "₹4,124.35", yieldGap: "-1.33%", spread: "0.85x", score: 72, regime: "FAVORABLE / ACCUMULATE", action: "Regular SIP + Lump-sum Tranche 1" },
-        { serial: 3, name: "Nifty Midcap 150", close: "22,636.80", prevClose: "22,750.80", changePct: -0.50, pe: "28.07", pb: "3.97", dy: "0.93%", eps: "₹806.48", yieldGap: "-3.48%", spread: "1.36x", score: 32, regime: "OVERVALUED / CAUTION", action: "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap" },
-        { serial: 4, name: "Nifty Smallcap 250", close: "17,732.10", prevClose: "17,785.50", changePct: -0.30, pe: "32.04", pb: "3.42", dy: "0.75%", eps: "₹553.38", yieldGap: "-3.92%", spread: "1.55x", score: 24, regime: "OVERVALUED / CAUTION", action: "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap" },
-        { serial: 5, name: "Nifty 500", close: "23,748.15", prevClose: "24,088.80", changePct: -1.41, pe: "22.18", pb: "3.32", dy: "1.21%", eps: "₹1,070.61", yieldGap: "-2.53%", spread: "1.07x", score: 60, regime: "NEUTRAL / FAIR VALUE", action: "Maintain baseline SIP; pause fresh lumpsum" }
-      ]
-    };
+    var INITIAL_DATA = {"status": "SUCCESS", "asOfDate": "04-Dec-2026", "dataAsOfDate": "04-Dec-2026", "lastDate": "04-Dec-2026", "prevDate": "03-Dec-2026", "updatedAt": "06-Dec-2026 14:13:15 IST", "lastCheckedAt": "06-Dec-2026 14:13:15 IST", "isLiveIntraday": false, "isStale": false, "ageDays": 2, "compositeScore": 62, "compositeVerdict": "FAVORABLE TO ACCUMULATE", "compositeDesc": "Data as of 04-Dec-2026: India VIX 15.06, Nifty 50 P/E 20.93x, Buffett Indicator 135.1%. Favor Large Caps & Silver (GSR 83.1); trim Mid/Smallcaps.", "allocation": {"largeCap": 40, "midSmall": 12, "bullion": 18, "debtCash": 30}, "macroFactors": [{"id": "vix", "category": "Volatility & Sentiment", "name": "India VIX", "current": "15.06", "prev": "15.31", "changePct": -1.63, "unit": "pts", "score": 79, "verdict": "Calm / Low Fear", "desc": "India VIX at 15.06 reflects calm market conditions with low hedging anxiety."}, {"id": "fii", "category": "Institutional Liquidity", "name": "Net FII / FPI Flows", "current": "-₹456.31 Cr", "prev": "-₹1,096.08 Cr", "changePct": 58.37, "unit": "Cr", "score": 45, "verdict": "Mild Outflow", "desc": "NSE provisional cash flow (04-Dec-2026): -₹456.31 Cr."}, {"id": "dii", "category": "Institutional Liquidity", "name": "Net DII Flows", "current": "+₹743.19 Cr", "prev": "+₹18.03 Cr", "changePct": 4021.96, "unit": "Cr", "score": 70, "verdict": "Domestic Support", "desc": "Domestic institutional cash flow (04-Dec-2026): +₹743.19 Cr."}, {"id": "gsec", "category": "Macro Interest Rates", "name": "India 10Y G-Sec Yield", "current": "7.38%", "prev": "7.35%", "changePct": 0.41, "unit": "%", "score": 61, "verdict": "Firm Sovereign Yield", "desc": "Benchmark 10Y G-Sec yield stands at 7.38% (prior: 7.35%)."}, {"id": "usdinr", "category": "Macro Currency", "name": "USD / INR Exchange Rate", "current": "₹92.25", "prev": "₹92.99", "changePct": -0.8, "unit": "INR", "score": 57, "verdict": "Rupee Firming", "desc": "USD/INR at ₹92.25 supported by RBI FX reserves."}, {"id": "crude", "category": "Energy & Trade Deficit", "name": "Crude Oil (Brent)", "current": "$91.63", "prev": "$92.94", "changePct": -1.41, "unit": "$/bbl", "score": 65, "verdict": "Manageable / Watch", "desc": "Brent crude at $91.63/bbl (prior: $92.94)."}, {"id": "gold", "category": "Precious Metals", "name": "Gold (24K · 10 grams)", "current": "₹1,25,747", "prev": "₹1,27,695", "changePct": -1.53, "unit": "₹/10g", "score": 58, "verdict": "Core Wealth Preserver", "desc": "Official IBJA 999 benchmark ₹1,25,747 per 10g (04-Dec-2026)."}, {"id": "silver", "category": "Precious Metals", "name": "Silver (999 · 1 Kilogram)", "current": "₹1,51,276", "prev": "₹1,59,509", "changePct": -5.16, "unit": "₹/1kg", "score": 78, "verdict": "Good to Buy (Deep Value)", "desc": "Official IBJA 999 benchmark ₹1,51,276 per 1kg (04-Dec-2026)."}, {"id": "gsr", "category": "Relative Bullion", "name": "Gold / Silver Ratio (GSR)", "current": "83.12", "prev": "80.06", "changePct": 3.82, "unit": "Ratio", "score": 86, "verdict": "Silver Deeply Discounted", "desc": "At 83.12, Silver trades at a steep historic discount to Gold."}, {"id": "buffett", "category": "Macro Valuation", "name": "Buffett Indicator (M-Cap/GDP)", "current": "135.1%", "prev": "134.7%", "changePct": 0.3, "unit": "%", "score": 26, "verdict": "Stretched / 10Y High Zone", "desc": "India M-Cap/GDP near 135.1% (10Y avg ~85%). Avoid Mid/Smallcap froth."}, {"id": "yield_gap", "category": "Equity Risk Premium", "name": "Bond-Equity Yield Gap", "current": "-2.60%", "prev": "-2.56%", "changePct": -1.56, "unit": "%", "score": 58, "verdict": "Moderate ERP Compression", "desc": "Nifty 50 earnings yield (4.78%) minus 7.38% 10Y G-Sec."}], "factors": [{"id": "vix", "category": "Volatility & Sentiment", "name": "India VIX", "current": "15.06", "prev": "15.31", "changePct": -1.63, "unit": "pts", "score": 79, "verdict": "Calm / Low Fear", "desc": "India VIX at 15.06 reflects calm market conditions with low hedging anxiety."}, {"id": "fii", "category": "Institutional Liquidity", "name": "Net FII / FPI Flows", "current": "-₹456.31 Cr", "prev": "-₹1,096.08 Cr", "changePct": 58.37, "unit": "Cr", "score": 45, "verdict": "Mild Outflow", "desc": "NSE provisional cash flow (04-Dec-2026): -₹456.31 Cr."}, {"id": "dii", "category": "Institutional Liquidity", "name": "Net DII Flows", "current": "+₹743.19 Cr", "prev": "+₹18.03 Cr", "changePct": 4021.96, "unit": "Cr", "score": 70, "verdict": "Domestic Support", "desc": "Domestic institutional cash flow (04-Dec-2026): +₹743.19 Cr."}, {"id": "gsec", "category": "Macro Interest Rates", "name": "India 10Y G-Sec Yield", "current": "7.38%", "prev": "7.35%", "changePct": 0.41, "unit": "%", "score": 61, "verdict": "Firm Sovereign Yield", "desc": "Benchmark 10Y G-Sec yield stands at 7.38% (prior: 7.35%)."}, {"id": "usdinr", "category": "Macro Currency", "name": "USD / INR Exchange Rate", "current": "₹92.25", "prev": "₹92.99", "changePct": -0.8, "unit": "INR", "score": 57, "verdict": "Rupee Firming", "desc": "USD/INR at ₹92.25 supported by RBI FX reserves."}, {"id": "crude", "category": "Energy & Trade Deficit", "name": "Crude Oil (Brent)", "current": "$91.63", "prev": "$92.94", "changePct": -1.41, "unit": "$/bbl", "score": 65, "verdict": "Manageable / Watch", "desc": "Brent crude at $91.63/bbl (prior: $92.94)."}, {"id": "gold", "category": "Precious Metals", "name": "Gold (24K · 10 grams)", "current": "₹1,25,747", "prev": "₹1,27,695", "changePct": -1.53, "unit": "₹/10g", "score": 58, "verdict": "Core Wealth Preserver", "desc": "Official IBJA 999 benchmark ₹1,25,747 per 10g (04-Dec-2026)."}, {"id": "silver", "category": "Precious Metals", "name": "Silver (999 · 1 Kilogram)", "current": "₹1,51,276", "prev": "₹1,59,509", "changePct": -5.16, "unit": "₹/1kg", "score": 78, "verdict": "Good to Buy (Deep Value)", "desc": "Official IBJA 999 benchmark ₹1,51,276 per 1kg (04-Dec-2026)."}, {"id": "gsr", "category": "Relative Bullion", "name": "Gold / Silver Ratio (GSR)", "current": "83.12", "prev": "80.06", "changePct": 3.82, "unit": "Ratio", "score": 86, "verdict": "Silver Deeply Discounted", "desc": "At 83.12, Silver trades at a steep historic discount to Gold."}, {"id": "buffett", "category": "Macro Valuation", "name": "Buffett Indicator (M-Cap/GDP)", "current": "135.1%", "prev": "134.7%", "changePct": 0.3, "unit": "%", "score": 26, "verdict": "Stretched / 10Y High Zone", "desc": "India M-Cap/GDP near 135.1% (10Y avg ~85%). Avoid Mid/Smallcap froth."}, {"id": "yield_gap", "category": "Equity Risk Premium", "name": "Bond-Equity Yield Gap", "current": "-2.60%", "prev": "-2.56%", "changePct": -1.56, "unit": "%", "score": 58, "verdict": "Moderate ERP Compression", "desc": "Nifty 50 earnings yield (4.78%) minus 7.38% 10Y G-Sec."}], "indices": [{"serial": 1, "name": "Nifty 50", "close": "25,698.90", "prevClose": "25,648.50", "changePct": 0.2, "pe": "20.93", "pb": "3.15", "dy": "1.33%", "eps": "₹1,227.85", "yieldGap": "-2.60%", "spread": "1.00x", "score": 65, "score_100": 65, "regime": "FAVORABLE / ACCUMULATE", "action": "Regular SIP + Lump-sum Tranche 1"}, {"serial": 2, "name": "Nifty Next 50", "close": "73,433.60", "prevClose": "73,410.85", "changePct": 0.03, "pe": "17.80", "pb": "3.53", "dy": "1.34%", "eps": "₹4,125.48", "yieldGap": "-1.76%", "spread": "0.85x", "score": 68, "score_100": 68, "regime": "FAVORABLE / ACCUMULATE", "action": "Regular SIP + Lump-sum Tranche 1"}, {"serial": 3, "name": "Nifty Midcap 150", "close": "22,706.25", "prevClose": "22,725.30", "changePct": -0.08, "pe": "28.19", "pb": "3.98", "dy": "0.92%", "eps": "₹805.47", "yieldGap": "-3.83%", "spread": "1.35x", "score": 28, "score_100": 28, "regime": "OVERVALUED / CAUTION", "action": "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap"}, {"serial": 4, "name": "Nifty Smallcap 250", "close": "18,005.75", "prevClose": "18,051.10", "changePct": -0.25, "pe": "32.57", "pb": "3.48", "dy": "0.74%", "eps": "₹552.83", "yieldGap": "-4.31%", "spread": "1.56x", "score": 20, "score_100": 20, "regime": "OVERVALUED / CAUTION", "action": "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap"}, {"serial": 5, "name": "Nifty 500", "close": "24,066.25", "prevClose": "24,049.25", "changePct": 0.07, "pe": "22.49", "pb": "3.37", "dy": "1.18%", "eps": "₹1,070.09", "yieldGap": "-2.93%", "spread": "1.07x", "score": 55, "score_100": 55, "regime": "NEUTRAL / FAIR VALUE", "action": "Maintain baseline SIP; pause fresh lumpsum"}]};
     INITIAL_DATA.factors = INITIAL_DATA.macroFactors;
 
     function showToast(message, isSuccess, isError) {
@@ -1537,16 +1515,40 @@
       if (!data) return;
 
       var lastDateEl = document.getElementById('lbl-last-date');
-      if (lastDateEl && (data.lastDate || data.asOfDate)) {
-        lastDateEl.innerText = data.lastDate || data.asOfDate;
+      var dataDate = data.dataAsOfDate || data.lastDate || data.asOfDate || '--';
+      var prevDate = data.prevDate || '--';
+      var checkedAt = data.lastCheckedAt || data.updatedAt || 'Live Benchmarks';
+
+      if (lastDateEl) {
+        lastDateEl.innerText = dataDate;
       }
+      var heroDateEl = document.getElementById('hero-data-date');
+      if (heroDateEl) heroDateEl.innerText = dataDate;
+
       var prevDateEl = document.getElementById('lbl-prev-date');
-      if (prevDateEl && data.prevDate) {
-        prevDateEl.innerText = data.prevDate;
+      if (prevDateEl) {
+        prevDateEl.innerText = prevDate;
       }
       var syncStatusEl = document.getElementById('lbl-sync-status');
-      if (syncStatusEl && (data.updatedAt || data.asOfDate)) {
-        syncStatusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + (data.updatedAt || 'Live Benchmarks');
+      if (syncStatusEl) {
+        syncStatusEl.innerHTML = '<i class="fa-solid fa-clock"></i> Last Checked: ' + checkedAt;
+      }
+
+      var liveTag = document.getElementById('lbl-live-tag');
+      if (liveTag) {
+        if (data.isLiveIntraday) liveTag.classList.remove('hidden');
+        else liveTag.classList.add('hidden');
+      }
+
+      var staleBanner = document.getElementById('stale-warning-banner');
+      if (staleBanner) {
+        if (data.isStale) {
+          staleBanner.classList.remove('hidden');
+          var stTxt = document.getElementById('stale-warning-text');
+          if (stTxt) stTxt.innerText = 'Data Warning: Latest recorded NSE session is ' + dataDate + ' (' + data.ageDays + ' days ago). Click Refresh Data to sync.';
+        } else {
+          staleBanner.classList.add('hidden');
+        }
       }
 
       var gaugeScoreEl = document.getElementById('gauge-score');
@@ -1557,6 +1559,10 @@
       if (gaugeVerdictEl && data.compositeVerdict) {
         gaugeVerdictEl.innerHTML = 
           '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span> ' + data.compositeVerdict;
+      }
+      var heroDescEl = document.getElementById('hero-composite-desc');
+      if (heroDescEl && data.compositeDesc) {
+        heroDescEl.innerText = data.compositeDesc;
       }
 
       var factors = data.macroFactors || data.factors;
@@ -1569,7 +1575,9 @@
       }
     }
 
-        function triggerManualRefresh(isSilent) {
+    var MARKET_API_URL = 'https://script.google.com/macros/s/AKfycbwt7K6hbpNXjEqvFsf2vW9Q-zhXx9-ClapvCWX8znqGwLscmeoO7UH3FBwIp041jd2FpA/exec';
+
+    function triggerManualRefresh(isSilent) {
       var btn = document.getElementById('btn-refresh');
       var icon = document.getElementById('refresh-icon');
       var text = document.getElementById('refresh-text');
@@ -1578,91 +1586,70 @@
 
       if (!isSilent && btn && icon && text) {
         icon.classList.add('spinning');
-        text.innerText = "Syncing Live Quotes...";
+        text.innerText = "Syncing...";
         btn.classList.add('opacity-75');
         if (toast && toastMsg) {
-          toastMsg.innerText = "Fetching live benchmarks & recalculating...";
+          toastMsg.innerText = "Fetching latest NSE & Google Sheets benchmarks...";
           toast.classList.remove('opacity-0', 'translate-y-4');
         }
       }
 
-      // 1. If running inside Google Apps Script, execute server-side refresh
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(function(data) {
-            if (!isSilent && btn && icon && text) {
-              icon.classList.remove('spinning');
-              text.innerText = "Refresh Data";
-              btn.classList.remove('opacity-75');
-              if (toast && toastMsg) {
-                toastMsg.innerText = "Synced with Google Sheets live engine!";
-                setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 3000);
-              }
-            }
-            if (data && data.status !== 'ERROR') {
-              INITIAL_DATA = data;
-              renderAllData(data);
-            }
-          })
-          .withFailureHandler(function(err) {
-            if (!isSilent && btn && icon && text) {
-              icon.classList.remove('spinning');
-              text.innerText = "Refresh Data";
-              btn.classList.remove('opacity-75');
-            }
-          })
-          .triggerFastMarketRefresh();
-        return;
-      }
-
-      // 2. Web / GitHub Pages execution: query live market rates
-      fetch('https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=1d&range=2d')
-        .then(function(r) { return r.json(); })
-        .then(function(yData) {
-          if (yData && yData.chart && yData.chart.result && yData.chart.result[0]) {
-            var meta = yData.chart.result[0].meta;
-            var curPrice = meta.regularMarketPrice;
-            var prevPrice = meta.chartPreviousClose;
-            var liveChg = ((curPrice - prevPrice) / prevPrice) * 100;
-            
-            if (curPrice && INITIAL_DATA.indices && INITIAL_DATA.indices[0]) {
-              INITIAL_DATA.indices[0].close = Number(curPrice).toLocaleString('en-IN', {minimumFractionDigits: 2});
-              INITIAL_DATA.indices[0].changePct = parseFloat(liveChg.toFixed(2));
-              var nPe = 21.02 * (curPrice / 25800.6);
-              INITIAL_DATA.indices[0].pe = nPe.toFixed(2);
-            }
-          }
-          finishRefresh("Market Depth synchronized with live exchange prices!");
-        })
-        .catch(function(err) {
-          console.warn("Live CORS fallback to verified session:", err);
-          finishRefresh("Synchronized with latest session benchmarks (23-Nov-2026)!");
-        });
-
-      function finishRefresh(msg) {
-        var now = new Date();
-        var utc = now.getTime() + (now.getTimezoneOffset() * 60000);
-        var ist = new Date(utc + (3600000 * 5.5));
-        var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-        var dd = String(ist.getDate()).padStart(2, '0');
-        var mmm = months[ist.getMonth()];
-        var yyyy = ist.getFullYear();
-        var hh = String(ist.getHours()).padStart(2, '0');
-        var mm = String(ist.getMinutes()).padStart(2, '0');
-        var ss = String(ist.getSeconds()).padStart(2, '0');
-        INITIAL_DATA.updatedAt = dd + '-' + mmm + '-' + yyyy + ' ' + hh + ':' + mm + ':' + ss + ' IST';
-
+      function finishOk(data, customMsg) {
+        if (data && data.status !== 'ERROR' && (data.macroFactors || data.factors)) {
+          INITIAL_DATA = data;
+          renderAllData(data);
+        }
         if (!isSilent && btn && icon && text) {
           icon.classList.remove('spinning');
           text.innerText = "Refresh Data";
           btn.classList.remove('opacity-75');
           if (toast && toastMsg) {
-            toastMsg.innerText = msg;
-            setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 3000);
+            var dDate = (data && (data.dataAsOfDate || data.lastDate)) || INITIAL_DATA.lastDate || '';
+            toastMsg.innerText = customMsg || ("Synced! Market Data As Of: " + dDate);
+            setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 3500);
           }
         }
-        renderAllData(INITIAL_DATA);
       }
+
+      function finishErr(errMsg) {
+        if (!isSilent && btn && icon && text) {
+          icon.classList.remove('spinning');
+          text.innerText = "Refresh Data";
+          btn.classList.remove('opacity-75');
+          if (toast && toastMsg) {
+            toastMsg.innerText = errMsg || ("Live sync unavailable — showing data as of " + (INITIAL_DATA.lastDate || '--'));
+            setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 4000);
+          }
+        }
+      }
+
+      // 1. Inside Google Apps Script container
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function(data) { finishOk(data); })
+          .withFailureHandler(function(err) { finishErr("Apps Script sync error: " + (err && err.message ? err.message : err)); })
+          .triggerFastMarketRefresh();
+        return;
+      }
+
+      // 2. GitHub Pages / Public Web execution: call public CORS-enabled Market Depth Google Sheets JSON API!
+      var endpoint = MARKET_API_URL + '?json=true' + (isSilent ? '' : '&refresh=true') + '&t=' + Date.now();
+      fetch(endpoint)
+        .then(function(r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function(data) {
+          if (data && data.status === 'SUCCESS') {
+            finishOk(data);
+          } else {
+            throw new Error(data && data.message ? data.message : 'Invalid payload');
+          }
+        })
+        .catch(function(err) {
+          console.warn("Live Market API fetch error:", err);
+          finishErr("Could not reach live sheet API — displaying data as of " + (INITIAL_DATA.lastDate || '--'));
+        });
     }
 
     // Auto-Initialization
@@ -1673,21 +1660,11 @@
         renderAllData(INITIAL_DATA);
       }
 
-      // If running inside Google Apps Script, immediately sync latest sheet data on load
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(function(data) {
-            if (data && data.status !== 'ERROR') {
-              INITIAL_DATA = data;
-              renderAllData(data);
-            }
-          })
-          .triggerFastMarketRefresh();
-      }
+      // Immediately pull latest live data from Google Sheets on EVERY page load (both Apps Script & GitHub Pages!)
+      triggerManualRefresh(true);
 
-      // Live market auto-refresh during market hours
+      // Live market auto-refresh during market hours (Mon-Fri 9:15 AM - 4:00 PM IST)
       if (isMarketHours()) {
-        triggerManualRefresh(true);
         setInterval(function() {
           triggerManualRefresh(true);
         }, 60000);
@@ -1925,6 +1902,8 @@
           updatePPFToggleButtonUI();
           updateHeaderMetrics();
           renderPage(historyStack[historyStack.length - 1]);
+          // Automatically sync latest live AMFI NAVs & NSE Share/ETF quotes in background
+          syncClientSideLiveData(true);
         } else {
           // Attempt fetch from Apps Script Web API endpoint
           fetch('https://script.google.com/macros/s/AKfycbwIODTxZ7ylDVKzrJFwyvHQzWGdDlM_SP6KeXAiZf4v9shtdmgZ6samObJ1ljSRQbsj/exec?action=getDashboardData')
@@ -1980,11 +1959,12 @@
       }
     }
 
-    // Direct live quote refresh for GitHub Pages & Standalone environments
-    async function syncClientSideLiveData() {
-      showLoading(true, 'Fetching live quotes from AMFI & NSE...');
+    // Direct live quote refresh for GitHub Pages & Standalone environments (Zero hardcoded prices!)
+    async function syncClientSideLiveData(isSilent) {
+      if (!isSilent) showLoading(true, 'Fetching live NAVs (AMFI) & Share/ETF quotes (NSE)...');
       try {
         const mfCodes = {
+          'HDFC Aggressive Hybrid Fund': 119062,
           'Kotak Multi Asset Allocation Fund': 152065,
           'Mirae Asset Midcap Fund': 147479,
           'ICICI Prudential Mid Cap Fund': 102528,
@@ -2005,39 +1985,59 @@
           'ICICI Prudential Nifty 50 Index Fund': 120620
         };
 
-        const fetchPromises = Object.entries(mfCodes).map(async ([name, code]) => {
-          try {
-            const res = await fetch('https://api.mfapi.in/mf/' + code);
-            if (res.ok) {
-              const d = await res.json();
-              if (d && d.data && d.data.length > 0) {
-                return { name, code, nav: parseFloat(d.data[0].nav), date: d.data[0].date };
-              }
-            }
-          } catch (e) {}
-          return null;
-        });
+        // 1. Fetch live NSE Stock/ETF prices from our public CORS-enabled API + GitHub Actions feed fallback
+        let stockPrices = {};
+        let shareAsOfDate = '';
+        let mfFeedNavs = {};
+        let mfAsOfDate = '';
 
-        const mfResults = (await Promise.allSettled(fetchPromises))
+        const [liveQuotesRes, ghFeedRes, mfApiSettled] = await Promise.all([
+          fetch(MARKET_API_URL + '?action=liveQuotes&t=' + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch('./data/live_quotes_latest.json?t=' + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null),
+          Promise.allSettled(Object.entries(mfCodes).map(async ([name, code]) => {
+            try {
+              const res = await fetch('https://api.mfapi.in/mf/' + code);
+              if (res.ok) {
+                const d = await res.json();
+                if (d && d.data && d.data.length > 0) {
+                  return { name, code, nav: parseFloat(d.data[0].nav), date: d.data[0].date };
+                }
+              }
+            } catch (e) {}
+            return null;
+          }))
+        ]);
+
+        if (ghFeedRes && ghFeedRes.stockPrices) {
+          stockPrices = Object.assign({}, ghFeedRes.stockPrices);
+          shareAsOfDate = ghFeedRes.shareAsOfDate || '';
+          mfFeedNavs = ghFeedRes.mfNavsByName || {};
+          mfAsOfDate = ghFeedRes.mfAsOfDate || '';
+        }
+        if (liveQuotesRes && liveQuotesRes.status === 'SUCCESS' && liveQuotesRes.prices) {
+          stockPrices = Object.assign(stockPrices, liveQuotesRes.prices);
+          if (liveQuotesRes.asOfDate) shareAsOfDate = liveQuotesRes.asOfDate;
+        }
+
+        const mfResults = mfApiSettled
           .filter(r => r.status === 'fulfilled' && r.value)
           .map(r => r.value);
 
-        const navMap = {};
+        const navMap = Object.assign({}, mfFeedNavs);
         for (const r of mfResults) {
           navMap[r.name] = r.nav;
           navMap[r.code] = r.nav;
+          if (r.date && !mfAsOfDate) {
+            // Convert dd-mm-yyyy from mfapi to dd-MMM-yyyy
+            const pts = String(r.date).split('-');
+            const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            if (pts.length === 3 && !isNaN(parseInt(pts[1], 10))) {
+              mfAsOfDate = pts[0] + '-' + (mNames[parseInt(pts[1], 10) - 1] || pts[1]) + '-' + pts[2];
+            } else {
+              mfAsOfDate = r.date;
+            }
+          }
         }
-
-        const stockPrices = {
-          'Reliance': 1351.00,
-          'HDFC Bank': 817.80,
-          'SBI': 1132.65,
-          'TCS': 2460.00,
-          'Nifty50 ETF': 289.43,
-          'Next 50 ETF': 784.55,
-          'Gold ETF': 106.69,
-          'Liquid ETF': 1133.52
-        };
 
         if (rawData && rawData.holdings) {
           let grandTotalVal = 0;
@@ -2052,7 +2052,7 @@
             let curPrice = null;
 
             if (typ === 'MF') {
-              curPrice = navMap[sName];
+              curPrice = navMap[sName] || navMap[fullName];
             } else if (typ === 'Shares') {
               curPrice = stockPrices[sName];
             }
@@ -2096,25 +2096,28 @@
             }
           }
 
+          // Explicit Date Clarity: asOfDate = ACTUAL market NAV/price date, lastUpdated = Check timestamp
           const now = new Date();
           const pad = n => String(n).padStart(2, '0');
           const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          const dateStr = `${pad(now.getDate())}-${months[now.getMonth()]}-${now.getFullYear()}`;
-          const timeStr = `${dateStr} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-          rawData.asOfDate = dateStr;
-          rawData.lastUpdated = timeStr;
+          const checkedStr = `${pad(now.getDate())}-${months[now.getMonth()]}-${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())} IST`;
+          const actualDataDate = shareAsOfDate || mfAsOfDate || rawData.asOfDate || '--';
+          rawData.asOfDate = actualDataDate;
+          rawData.lastUpdated = checkedStr;
           if (rawData.updateStatus) {
-            rawData.updateStatus.asOfDate = dateStr;
-            rawData.updateStatus.lastUpdated = timeStr;
+            rawData.updateStatus.asOfDate = actualDataDate;
+            rawData.updateStatus.lastUpdated = checkedStr;
           }
         }
 
-        showLoading(false);
+        if (!isSilent) showLoading(false);
         updateHeaderMetrics();
         renderPage(historyStack[historyStack.length - 1]);
       } catch (err) {
-        showLoading(false);
-        alert('Could not sync live quotes: ' + err.message);
+        if (!isSilent) {
+          showLoading(false);
+          alert('Could not sync live quotes: ' + err.message);
+        }
       }
     }
 
@@ -2393,7 +2396,7 @@
 
       document.getElementById('metricInvested').textContent = formatINR(totalInv);
       document.getElementById('metricValue').textContent = formatINR(totalVal);
-      document.getElementById('metricAsOf').textContent = 'As of: ' + (rawData.asOfDate || '--');
+      document.getElementById('metricAsOf').textContent = 'Prices/NAVs As Of: ' + (rawData.asOfDate || '--');
 
       const profitEl = document.getElementById('metricProfit');
       profitEl.textContent = formatINR(profit);
