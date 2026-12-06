@@ -515,6 +515,679 @@ function runReconciliationAudit() {
 }
 
 /**
+ * ==============================================================================
+ * SMART TRANSACTION IMPORTER, DEDUPLICATOR & WHOLE-LEDGER AUDITOR
+ * ==============================================================================
+ * Parses pasted broker / MFCentral / spreadsheet entries, skips duplicates,
+ * appends ONLY genuinely new rows to `Transection`, formats sheet cleanly,
+ * audits the ENTIRE ledger for duplicates & gaps, and refreshes Portfolio!
+ */
+function importAndAuditTransactions(payload) {
+  payload = payload || {};
+  var ss = getSpreadsheet_();
+  var rawText = String(payload.rawText || '');
+  var defaultWho = String(payload.defaultWho || 'MJ').trim() || 'MJ';
+  var defaultType = String(payload.defaultType || 'AUTO').trim() || 'AUTO';
+  var skipZeroAdmin = payload.skipZeroAdmin !== false;
+  var dryRun = !!payload.dryRun;
+
+  var result = processTransectionImportAndAudit_(ss, rawText, defaultWho, defaultType, skipZeroAdmin, dryRun);
+
+  // If new rows were written (not dryRun), refresh Portfolio sheet & return fresh dashboard data!
+  if (!dryRun && result.addedCount > 0) {
+    try {
+      if (typeof formatTransectionSheet === 'function') formatTransectionSheet();
+    } catch (fmtErr) { Logger.log('formatTransectionSheet warn: ' + fmtErr); }
+    try {
+      var prices = readPricesMap_(ss);
+      result.dashboardData = getDashboardData(prices);
+    } catch (dashErr) { Logger.log('getDashboardData warn: ' + dashErr); }
+  }
+  return result;
+}
+
+function auditWholeTransectionSheet() {
+  var ss = getSpreadsheet_();
+  return processTransectionImportAndAudit_(ss, '', 'MJ', 'AUTO', true, true);
+}
+
+function processTransectionImportAndAudit_(ss, rawText, defaultWho, defaultType, skipZeroAdmin, dryRun) {
+  var sheet = ss.getSheetByName('Transection');
+  if (!sheet) {
+    return { status: 'ERROR', message: 'Transection tab not found in spreadsheet.' };
+  }
+
+  var lastRow = sheet.getLastRow();
+  var existingRaw = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, 9).getValues() : [];
+
+  // Build existing fingerprints for strict deduplication
+  var existingList = [];
+  for (var i = 0; i < existingRaw.length; i++) {
+    var row = existingRaw[i];
+    if (!row[0] && !row[2] && !row[4] && !row[7]) continue;
+    existingList.push(normalizeTxRow_(row, i + 2));
+  }
+
+  var parsed = parsePastedTransactions_(rawText, defaultWho, defaultType, skipZeroAdmin);
+  var newRowsToAppend = [];
+  var addedItems = [];
+  var skippedDuplicates = [];
+  var batchFingerprints = {};
+
+  for (var p = 0; p < parsed.items.length; p++) {
+    var item = parsed.items[p];
+    var matchedRow = findDuplicateTx_(item, existingList);
+
+    if (matchedRow) {
+      skippedDuplicates.push({
+        lineNo: item.lineNo,
+        who: item.who,
+        type: item.type,
+        scheme: item.scheme,
+        desc: item.desc,
+        date: item.dateStr,
+        nav: item.nav,
+        units: item.units,
+        amount: item.amount,
+        reason: 'Matches existing Sheet Row #' + matchedRow.rowNum + ' (' + matchedRow.dateStr + ', Units: ' + matchedRow.units + ', Amt: ₹' + Math.round(matchedRow.amount) + ')'
+      });
+      continue;
+    }
+
+    var bKey = txFingerprint_(item);
+    if (batchFingerprints[bKey]) {
+      skippedDuplicates.push({
+        lineNo: item.lineNo,
+        who: item.who,
+        type: item.type,
+        scheme: item.scheme,
+        desc: item.desc,
+        date: item.dateStr,
+        nav: item.nav,
+        units: item.units,
+        amount: item.amount,
+        reason: 'Duplicate within pasted text (already seen on paste line #' + batchFingerprints[bKey] + ')'
+      });
+      continue;
+    }
+
+    batchFingerprints[bKey] = item.lineNo;
+    var assignedRowNum = lastRow + newRowsToAppend.length + 1;
+    var sheetRow = [
+      item.who,
+      item.type,
+      item.scheme,
+      item.desc,
+      item.dateObj || item.dateStr,
+      item.nav,
+      item.units,
+      Math.round(item.amount),
+      item.charges
+    ];
+    newRowsToAppend.push(sheetRow);
+    var normNew = normalizeTxRow_(sheetRow, assignedRowNum);
+    existingList.push(normNew);
+
+    addedItems.push({
+      rowNum: assignedRowNum,
+      lineNo: item.lineNo,
+      who: item.who,
+      type: item.type,
+      scheme: item.scheme,
+      desc: item.desc,
+      date: item.dateStr,
+      nav: item.nav,
+      units: item.units,
+      amount: Math.round(item.amount),
+      charges: item.charges
+    });
+  }
+
+  // Write ONLY genuinely new rows to Transection tab (if not dryRun)
+  if (!dryRun && newRowsToAppend.length > 0) {
+    var startWriteRow = sheet.getLastRow() + 1;
+    var writeRange = sheet.getRange(startWriteRow, 1, newRowsToAppend.length, 9);
+    writeRange.setValues(newRowsToAppend);
+    // Clean formatting matching Transection CSV style
+    sheet.getRange(startWriteRow, 5, newRowsToAppend.length, 1).setNumberFormat('dd-mmm-yyyy');
+    sheet.getRange(startWriteRow, 6, newRowsToAppend.length, 1).setNumberFormat('#,##0.00');
+    sheet.getRange(startWriteRow, 7, newRowsToAppend.length, 1).setNumberFormat('#,##0.000');
+    sheet.getRange(startWriteRow, 8, newRowsToAppend.length, 1).setNumberFormat('#,##0');
+    sheet.getRange(startWriteRow, 9, newRowsToAppend.length, 1).setNumberFormat('#,##0.00');
+    SpreadsheetApp.flush();
+
+    try {
+      var logSheet = ss.getSheetByName('RUN_LOG');
+      if (logSheet) {
+        var ts = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MMM-yyyy HH:mm:ss');
+        logSheet.appendRow([ts, 'TX_IMPORT', 'SUCCESS', 'Added ' + newRowsToAppend.length + ' new transactions; skipped ' + skippedDuplicates.length + ' duplicates.']);
+      }
+    } catch (logE) {}
+  }
+
+  // Run FULL-SHEET AUDIT across ALL rows (existing + newly appended)
+  var audit = auditAllTransactions_(existingList);
+
+  return {
+    status: 'SUCCESS',
+    dryRun: dryRun,
+    checkedAt: Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MMM-yyyy HH:mm:ss') + ' IST',
+    totalLinesPasted: parsed.totalLines,
+    parsedCount: parsed.items.length,
+    addedCount: addedItems.length,
+    skippedDuplicateCount: skippedDuplicates.length,
+    skippedAdminCount: parsed.skippedAdmin.length,
+    unparsedCount: parsed.unparsed.length,
+    addedItems: addedItems,
+    skippedDuplicates: skippedDuplicates,
+    skippedAdmin: parsed.skippedAdmin,
+    unparsedLines: parsed.unparsed,
+    detectedFormat: parsed.detectedFormat,
+    audit: audit
+  };
+}
+
+function normalizeSchemeKey_(s) {
+  return String(s || '').toLowerCase()
+    .replace(/\(formerly[^)]*\)/g, '')
+    .replace(/direct\s*plan|regular\s*plan|growth\s*option|growth|cumulative|idcw|option|fund/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeDirection_(desc, units, type) {
+  var d = String(desc || '').toLowerCase();
+  if (type === 'PPF') {
+    if (d.indexOf('interest') !== -1) return 'INTEREST';
+    if (d.indexOf('withdraw') !== -1) return 'SELL';
+    return 'BUY';
+  }
+  if (d.indexOf('sell') !== -1 || d.indexOf('redemp') !== -1 || d.indexOf('switch out') !== -1 || d.indexOf('switch-out') !== -1 || d.indexOf('swp') !== -1 || units < 0) {
+    return 'SELL';
+  }
+  if (d.indexOf('nominee') !== -1 || d.indexOf('kyc') !== -1 || d.indexOf('address') !== -1 || d.indexOf('email') !== -1 || d.indexOf('bank') !== -1) {
+    return 'ADMIN';
+  }
+  return 'BUY';
+}
+
+function parseFlexibleTxDate_(val) {
+  if (!val) return null;
+  if (val instanceof Date && !isNaN(val.getTime())) return val;
+  var s = String(val).trim();
+  if (!s) return null;
+
+  var months = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+
+  // yyyy-mm-dd or yyyy/mm/dd
+  var mIso = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (mIso) {
+    return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10));
+  }
+
+  // dd-MMM-yyyy or dd MMM yyyy or dd-MMM-yy
+  var mText = s.match(/^(\d{1,2})[-\/\s]([A-Za-z]{3,9})[-\/\s](\d{2,4})/);
+  if (mText) {
+    var mon = months[mText[2].toLowerCase().slice(0, 3)];
+    if (mon !== undefined) {
+      var yr = parseInt(mText[3], 10);
+      if (yr < 100) yr += 2000;
+      return new Date(yr, mon, parseInt(mText[1], 10));
+    }
+  }
+
+  // dd-mm-yyyy or dd/mm/yyyy
+  var mNum = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/);
+  if (mNum) {
+    var d1 = parseInt(mNum[1], 10), m1 = parseInt(mNum[2], 10), y1 = parseInt(mNum[3], 10);
+    if (y1 < 100) y1 += 2000;
+    // Assume Indian dd/mm/yyyy unless middle > 12
+    if (m1 > 12 && d1 <= 12) return new Date(y1, d1 - 1, m1);
+    return new Date(y1, m1 - 1, d1);
+  }
+
+  var fallback = new Date(s);
+  return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function parseCleanNum_(val) {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  var s = String(val || '').replace(/[₹$,\s]/g, '').replace(/^Rs\.?/i, '').trim();
+  if (!s || s === '-' || s === '--') return 0;
+  var neg = false;
+  if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
+    neg = true;
+    s = s.slice(1, -1);
+  }
+  var n = parseFloat(s);
+  if (isNaN(n)) return 0;
+  return neg ? -n : n;
+}
+
+function normalizeTxRow_(row, rowNum) {
+  var who = String(row[0] || '').trim().toUpperCase();
+  var type = String(row[1] || '').trim();
+  var scheme = String(row[2] || '').trim();
+  var desc = String(row[3] || '').trim();
+  var dtObj = parseFlexibleTxDate_(row[4]);
+  var dateStr = dtObj ? Utilities.formatDate(dtObj, 'Asia/Kolkata', 'dd-MMM-yyyy') : String(row[4] || '').trim();
+  var nav = parseCleanNum_(row[5]);
+  var units = parseCleanNum_(row[6]);
+  var amount = parseCleanNum_(row[7]);
+  var charges = parseCleanNum_(row[8]);
+
+  if (amount === 0 && units !== 0 && nav > 0) {
+    amount = Math.abs(units * nav);
+  }
+  var dir = normalizeDirection_(desc, units, type);
+
+  return {
+    rowNum: rowNum,
+    who: who,
+    type: type,
+    scheme: scheme,
+    schemeKey: normalizeSchemeKey_(scheme),
+    desc: desc,
+    dir: dir,
+    dateObj: dtObj,
+    dateStr: dateStr,
+    nav: nav,
+    units: Math.abs(units),
+    rawUnits: units,
+    amount: Math.abs(amount),
+    charges: Math.abs(charges)
+  };
+}
+
+function txFingerprint_(item) {
+  return [
+    item.who,
+    item.type.toLowerCase(),
+    item.schemeKey,
+    item.dateStr,
+    item.dir,
+    item.units.toFixed(2),
+    Math.round(item.amount)
+  ].join('|');
+}
+
+function findDuplicateTx_(candidate, existingList) {
+  for (var i = 0; i < existingList.length; i++) {
+    var ex = existingList[i];
+    if (ex.who !== candidate.who) continue;
+    if (ex.dateStr !== candidate.dateStr) continue;
+    if (ex.dir !== candidate.dir) continue;
+
+    // Scheme match: exact normalized key OR substring match for long MF names
+    var schemeMatch = (ex.schemeKey === candidate.schemeKey) ||
+      (ex.schemeKey.length >= 8 && candidate.schemeKey.length >= 8 &&
+       (ex.schemeKey.indexOf(candidate.schemeKey) !== -1 || candidate.schemeKey.indexOf(ex.schemeKey) !== -1));
+    if (!schemeMatch) continue;
+
+    // Numeric match: units within 0.05 OR amount within ₹2
+    var unitsMatch = (candidate.units > 0 && ex.units > 0 && Math.abs(ex.units - candidate.units) <= 0.05);
+    var amtMatch = (candidate.amount > 0 && ex.amount > 0 && Math.abs(ex.amount - candidate.amount) <= 2.5);
+    var bothZero = (candidate.units === 0 && ex.units === 0 && candidate.amount === 0 && ex.amount === 0);
+    if (unitsMatch || amtMatch || bothZero) {
+      return ex;
+    }
+  }
+  return null;
+}
+
+function splitDelimitedLine_(line, delim) {
+  if (delim !== ',') {
+    return line.split(delim).map(function(c) { return c.trim().replace(/^"|"$/g, ''); });
+  }
+  // CSV splitter respecting quoted commas
+  var out = [], cur = '', inQ = false;
+  for (var i = 0; i < line.length; i++) {
+    var ch = line.charAt(i);
+    if (ch === '"') { inQ = !inQ; }
+    else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; }
+    else { cur += ch; }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parsePastedTransactions_(rawText, defaultWho, defaultType, skipZeroAdmin) {
+  var lines = String(rawText || '').split(/\r?\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+  var items = [], skippedAdmin = [], unparsed = [];
+  if (!lines.length) {
+    return { totalLines: 0, items: items, skippedAdmin: skippedAdmin, unparsed: unparsed, detectedFormat: 'None' };
+  }
+
+  // Detect delimiter from first 5 lines
+  var tabCount = 0, pipeCount = 0, commaCount = 0;
+  for (var d = 0; d < Math.min(5, lines.length); d++) {
+    tabCount += (lines[d].match(/\t/g) || []).length;
+    pipeCount += (lines[d].match(/\|/g) || []).length;
+    commaCount += (lines[d].match(/,/g) || []).length;
+  }
+  var delim = tabCount >= 2 ? '\t' : (pipeCount >= 2 ? '|' : ',');
+
+  // Check if first line is a Header row
+  var firstCols = splitDelimitedLine_(lines[0], delim);
+  var lowerFirst = firstCols.map(function(c) { return c.toLowerCase(); });
+  var hasHeader = lowerFirst.some(function(c) {
+    return c.indexOf('scheme') !== -1 || c.indexOf('symbol') !== -1 || c.indexOf('script') !== -1 ||
+           c.indexOf('trade date') !== -1 || c.indexOf('nav') !== -1 || c.indexOf('units') !== -1 ||
+           c.indexOf('quantity') !== -1 || c.indexOf('qty') !== -1 || c === 'date' || c === 'who';
+  });
+
+  var colMap = null;
+  var detectedFormat = 'Auto-Inferred (' + (delim === '\t' ? 'TSV' : delim === '|' ? 'Pipe' : 'CSV') + ')';
+  var startIdx = 0;
+
+  if (hasHeader) {
+    startIdx = 1;
+    colMap = { who: -1, type: -1, scheme: -1, desc: -1, date: -1, nav: -1, units: -1, amount: -1, charges: -1 };
+    for (var h = 0; h < lowerFirst.length; h++) {
+      var hc = lowerFirst[h];
+      if (colMap.who === -1 && (hc === 'who' || hc.indexOf('investor') !== -1 || hc.indexOf('member') !== -1 || hc.indexOf('client') !== -1)) colMap.who = h;
+      else if (colMap.type === -1 && (hc === 'type' || hc.indexOf('asset') !== -1 || hc.indexOf('segment') !== -1)) colMap.type = h;
+      else if (colMap.scheme === -1 && (hc.indexOf('scheme') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('instrument') !== -1)) colMap.scheme = h;
+      else if (colMap.desc === -1 && (hc.indexOf('desc') !== -1 || hc.indexOf('transaction type') !== -1 || hc.indexOf('trade type') !== -1 || hc.indexOf('action') !== -1 || hc.indexOf('buy/sell') !== -1 || hc.indexOf('side') !== -1 || hc.indexOf('particular') !== -1 || hc.indexOf('narration') !== -1)) colMap.desc = h;
+      else if (colMap.date === -1 && (hc.indexOf('date') !== -1)) colMap.date = h;
+      else if (colMap.nav === -1 && (hc.indexOf('nav') !== -1 || hc.indexOf('price') !== -1 || hc.indexOf('rate') !== -1)) colMap.nav = h;
+      else if (colMap.units === -1 && (hc.indexOf('unit') !== -1 || hc.indexOf('qty') !== -1 || hc.indexOf('quantity') !== -1)) colMap.units = h;
+      else if (colMap.amount === -1 && (hc.indexOf('amount') !== -1 || hc.indexOf('value') !== -1 || hc.indexOf('net total') !== -1 || hc.indexOf('total') !== -1)) colMap.amount = h;
+      else if (colMap.charges === -1 && (hc.indexOf('charge') !== -1 || hc.indexOf('brokerage') !== -1 || hc.indexOf('stt') !== -1 || hc.indexOf('stamp') !== -1 || hc.indexOf('fee') !== -1)) colMap.charges = h;
+    }
+    detectedFormat = 'Header-Mapped (' + (delim === '\t' ? 'Tab/Excel' : delim === '|' ? 'Pipe' : 'CSV') + ')';
+  }
+
+  var knownWho = { 'MJ': true, 'JJ': true, 'SK': true, 'SG': true, 'GJ': true };
+  var knownType = { 'mf': 'MF', 'mutual fund': 'MF', 'shares': 'Shares', 'share': 'Shares', 'equity': 'Shares', 'etf': 'Shares', 'stock': 'Shares', 'ppf': 'PPF' };
+
+  for (var i = startIdx; i < lines.length; i++) {
+    var lineNo = i + 1;
+    var cols = splitDelimitedLine_(lines[i], delim);
+    if (cols.length < 3) {
+      unparsed.push({ lineNo: lineNo, raw: lines[i], reason: 'Fewer than 3 columns detected' });
+      continue;
+    }
+
+    var who = defaultWho.toUpperCase();
+    var type = defaultType;
+    var scheme = '', desc = '', dateObj = null, nav = 0, units = 0, amount = 0, charges = 0;
+
+    if (colMap) {
+      if (colMap.who >= 0 && cols[colMap.who]) who = cols[colMap.who].toUpperCase();
+      if (colMap.type >= 0 && cols[colMap.type]) type = knownType[cols[colMap.type].toLowerCase()] || cols[colMap.type];
+      if (colMap.scheme >= 0) scheme = cols[colMap.scheme] || '';
+      if (colMap.desc >= 0) desc = cols[colMap.desc] || '';
+      if (colMap.date >= 0) dateObj = parseFlexibleTxDate_(cols[colMap.date]);
+      if (colMap.nav >= 0) nav = parseCleanNum_(cols[colMap.nav]);
+      if (colMap.units >= 0) units = parseCleanNum_(cols[colMap.units]);
+      if (colMap.amount >= 0) amount = parseCleanNum_(cols[colMap.amount]);
+      if (colMap.charges >= 0) charges = parseCleanNum_(cols[colMap.charges]);
+    } else if (cols.length >= 7 && knownWho[cols[0].toUpperCase()] && knownType[cols[1].toLowerCase()]) {
+      // Exact 9-column Transection sheet row pasted without header
+      detectedFormat = 'Transection Sheet Format';
+      who = cols[0].toUpperCase();
+      type = knownType[cols[1].toLowerCase()];
+      scheme = cols[2] || '';
+      desc = cols[3] || '';
+      dateObj = parseFlexibleTxDate_(cols[4]);
+      nav = parseCleanNum_(cols[5]);
+      units = parseCleanNum_(cols[6]);
+      amount = cols.length > 7 ? parseCleanNum_(cols[7]) : 0;
+      charges = cols.length > 8 ? parseCleanNum_(cols[8]) : 0;
+    } else {
+      // Heuristic column inference (headerless MFCentral or Broker paste)
+      var dateIdx = -1;
+      var textCols = [];
+      var numCols = [];
+      for (var c = 0; c < cols.length; c++) {
+        var val = cols[c];
+        if (!val) continue;
+        if (c === 0 && knownWho[val.toUpperCase()]) { who = val.toUpperCase(); continue; }
+        if (knownType[val.toLowerCase()] && type === 'AUTO') { type = knownType[val.toLowerCase()]; continue; }
+        if (dateIdx === -1 && /\d{1,2}[-\/\s]([A-Za-z]{3,9}|\d{1,2})[-\/\s]\d{2,4}|\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(val)) {
+          var tryD = parseFlexibleTxDate_(val);
+          if (tryD) { dateObj = tryD; dateIdx = c; continue; }
+        }
+        var cleaned = val.replace(/[₹$,\s()]/g, '').replace(/^Rs\.?/i, '');
+        if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+          numCols.push(parseCleanNum_(val));
+        } else {
+          textCols.push(val);
+        }
+      }
+
+      // Classify textCols into desc (Buy/Sell/SIP/Purchase/Redemption) vs scheme
+      for (var t = 0; t < textCols.length; t++) {
+        var tc = textCols[t];
+        var ltc = tc.toLowerCase();
+        if (!desc && (ltc === 'buy' || ltc === 'sell' || ltc === 'b' || ltc === 's' || ltc.indexOf('purchase') !== -1 || ltc.indexOf('sip') !== -1 || ltc.indexOf('redemp') !== -1 || ltc.indexOf('switch') !== -1 || ltc.indexOf('contribution') !== -1 || ltc.indexOf('interest') !== -1 || ltc.indexOf('nominee') !== -1 || ltc.indexOf('kyc') !== -1 || ltc.indexOf('address') !== -1)) {
+          desc = ltc === 'b' ? 'Buy' : (ltc === 's' ? 'Sell' : tc);
+        } else if (!scheme || tc.length > scheme.length) {
+          if (scheme && !desc) desc = scheme;
+          scheme = tc;
+        } else if (!desc) {
+          desc = tc;
+        }
+      }
+
+      // Infer NAV, Units, Amount, Charges from numCols using product check
+      if (numCols.length >= 3) {
+        var a = Math.abs(numCols[0]), b = Math.abs(numCols[1]), c3 = Math.abs(numCols[2]);
+        // Check which two multiply to the third
+        if (a > 0 && b > 0 && Math.abs(a * b - c3) / Math.max(c3, 1) < 0.03) {
+          // Format: NAV, Units, Amount (or Qty, Price, Amount)
+          nav = a; units = b; amount = c3;
+        } else if (b > 0 && c3 > 0 && Math.abs(b * c3 - a) / Math.max(a, 1) < 0.03) {
+          // MFCentral format: Amount, NAV, Units
+          amount = a; nav = b; units = c3;
+        } else if (a > 0 && c3 > 0 && Math.abs(a * c3 - b) / Math.max(b, 1) < 0.03) {
+          nav = a; amount = b; units = c3;
+        } else {
+          nav = numCols[0]; units = numCols[1]; amount = numCols[2];
+        }
+        if (numCols.length >= 4) charges = Math.abs(numCols[3]);
+      } else if (numCols.length === 2) {
+        nav = numCols[0]; units = numCols[1]; amount = Math.abs(nav * units);
+      } else if (numCols.length === 1) {
+        amount = numCols[0];
+      }
+    }
+
+    if (!dateObj) {
+      unparsed.push({ lineNo: lineNo, raw: lines[i], reason: 'Could not recognize valid Date' });
+      continue;
+    }
+
+    // Auto-detect asset type if AUTO
+    if (!type || type === 'AUTO') {
+      var lSch = (scheme + ' ' + desc).toLowerCase();
+      if (lSch.indexOf('ppf') !== -1 || lSch.indexOf('contribution') !== -1 || (scheme === '' && lSch.indexOf('interest') !== -1)) {
+        type = 'PPF';
+      } else if (lSch.indexOf('fund') !== -1 || lSch.indexOf('sip') !== -1 || lSch.indexOf('mfcentral') !== -1 || lSch.indexOf('direct') !== -1 || lSch.indexOf('regular') !== -1 || lSch.indexOf('fof') !== -1 || lSch.indexOf('idcw') !== -1) {
+        type = 'MF';
+      } else {
+        type = 'Shares';
+      }
+    }
+
+    if (!desc) desc = (units < 0) ? 'Sell' : (type === 'PPF' ? 'Contribution' : 'Buy');
+    if (amount === 0 && units !== 0 && nav > 0) amount = Math.abs(units * nav);
+    if (nav === 0 && units !== 0 && amount > 0) nav = parseFloat((Math.abs(amount) / Math.abs(units)).toFixed(4));
+
+    var dateStr = Utilities.formatDate(dateObj, 'Asia/Kolkata', 'dd-MMM-yyyy');
+    var dir = normalizeDirection_(desc, units, type);
+
+    // Skip non-financial KYC/Nominee/0-unit admin rows if enabled
+    if (skipZeroAdmin && Math.abs(units) === 0 && Math.abs(amount) === 0) {
+      skippedAdmin.push({ lineNo: lineNo, scheme: scheme, desc: desc, date: dateStr, reason: 'Zero-value administrative / KYC row' });
+      continue;
+    }
+
+    items.push({
+      lineNo: lineNo,
+      who: who,
+      type: type,
+      scheme: scheme,
+      schemeKey: normalizeSchemeKey_(scheme),
+      desc: desc,
+      dir: dir,
+      dateObj: dateObj,
+      dateStr: dateStr,
+      nav: Math.abs(nav),
+      units: Math.abs(units),
+      rawUnits: units,
+      amount: Math.abs(amount),
+      charges: Math.abs(charges)
+    });
+  }
+
+  return {
+    totalLines: lines.length - startIdx,
+    items: items,
+    skippedAdmin: skippedAdmin,
+    unparsed: unparsed,
+    detectedFormat: detectedFormat
+  };
+}
+
+/**
+ * Full-Sheet Whole-Ledger Duplicate & Gap Auditor
+ */
+function auditAllTransactions_(rowsList) {
+  var duplicates = [];
+  var negativeBalanceGaps = [];
+  var integrityIssues = [];
+
+  // 1. Scan for Duplicate Entries across ENTIRE sheet
+  var seenMap = {};
+  for (var i = 0; i < rowsList.length; i++) {
+    var r = rowsList[i];
+    if (r.dir === 'ADMIN' || (r.units === 0 && r.amount === 0)) continue;
+    var key = [r.who, r.type.toLowerCase(), r.schemeKey, r.dateStr, r.dir].join('|');
+    if (!seenMap[key]) seenMap[key] = [];
+    for (var prevIdx = 0; prevIdx < seenMap[key].length; prevIdx++) {
+      var prev = seenMap[key][prevIdx];
+      var unitsClose = (r.units > 0 && prev.units > 0 && Math.abs(r.units - prev.units) <= 0.05);
+      var amtClose = (r.amount > 0 && prev.amount > 0 && Math.abs(r.amount - prev.amount) <= 2.5);
+      if (unitsClose || amtClose) {
+        duplicates.push({
+          rowA: prev.rowNum,
+          rowB: r.rowNum,
+          who: r.who,
+          type: r.type,
+          scheme: r.scheme || '(PPF)',
+          date: r.dateStr,
+          desc: r.desc,
+          units: r.units,
+          amount: Math.round(r.amount)
+        });
+      }
+    }
+    seenMap[key].push(r);
+  }
+
+  // 2. Chronological Running Balance Check (Detect Oversold / Missing Buy Gaps)
+  var byAsset = {};
+  for (var j = 0; j < rowsList.length; j++) {
+    var tx = rowsList[j];
+    if (tx.type === 'PPF' || tx.dir === 'ADMIN') continue;
+    var aKey = tx.who + '|' + tx.type + '|' + tx.schemeKey;
+    if (!byAsset[aKey]) byAsset[aKey] = [];
+    byAsset[aKey].push(tx);
+  }
+
+  for (var ak in byAsset) {
+    var list = byAsset[ak];
+    list.sort(function(a, b) {
+      var ta = a.dateObj ? a.dateObj.getTime() : 0;
+      var tb = b.dateObj ? b.dateObj.getTime() : 0;
+      if (ta !== tb) return ta - tb;
+      // Process BUY before SELL on same date
+      if (a.dir !== b.dir) return a.dir === 'BUY' ? -1 : 1;
+      return a.rowNum - b.rowNum;
+    });
+    var bal = 0;
+    for (var k = 0; k < list.length; k++) {
+      var t = list[k];
+      if (t.dir === 'SELL') {
+        bal -= t.units;
+        if (bal < -0.05) {
+          negativeBalanceGaps.push({
+            rowNum: t.rowNum,
+            who: t.who,
+            type: t.type,
+            scheme: t.scheme,
+            date: t.dateStr,
+            soldUnits: t.units,
+            shortfall: parseFloat(Math.abs(bal).toFixed(3)),
+            message: 'Sold ' + t.units + ' units when balance was insufficient (missing Buy/Bonus/Split entry of ~' + Math.abs(bal).toFixed(3) + ' units)'
+          });
+          bal = 0; // Reset to avoid cascading false positives
+        }
+      } else {
+        bal += t.units;
+      }
+    }
+  }
+
+  // 3. Data Integrity & Math Discrepancy Check
+  for (var m = 0; m < rowsList.length; m++) {
+    var item = rowsList[m];
+    if (item.dir === 'ADMIN' || (item.units === 0 && item.amount === 0)) continue;
+    if (!item.dateObj) {
+      integrityIssues.push({ rowNum: item.rowNum, who: item.who, scheme: item.scheme, issue: 'Missing or invalid Date: ' + item.dateStr });
+    }
+    if (item.type !== 'PPF' && !item.scheme) {
+      integrityIssues.push({ rowNum: item.rowNum, who: item.who, scheme: '--', issue: 'Missing Scheme/Script Name on ' + item.dateStr });
+    }
+    if (item.type !== 'PPF' && item.units > 0 && item.nav > 0 && item.amount > 0) {
+      var expected = item.units * item.nav;
+      var diff = Math.abs(expected - item.amount);
+      if (diff > Math.max(5, expected * 0.015)) {
+        integrityIssues.push({
+          rowNum: item.rowNum,
+          who: item.who,
+          scheme: item.scheme,
+          issue: 'Amount mismatch on ' + item.dateStr + ': Units (' + item.units + ') × NAV (' + item.nav + ') = ₹' + Math.round(expected) + ' vs recorded ₹' + Math.round(item.amount)
+        });
+      }
+    }
+  }
+
+  // 4. Freshness Summary per Who x Type
+  var freshMap = {};
+  var nowMs = new Date().getTime();
+  for (var f = 0; f < rowsList.length; f++) {
+    var fr = rowsList[f];
+    if (!fr.who || !fr.type || !fr.dateObj) continue;
+    var fk = fr.who + '|' + fr.type;
+    var ms = fr.dateObj.getTime();
+    if (!freshMap[fk] || ms > freshMap[fk].ms) {
+      freshMap[fk] = {
+        who: fr.who,
+        type: fr.type,
+        lastDate: fr.dateStr,
+        daysAgo: Math.floor((nowMs - ms) / 86400000),
+        lastScheme: fr.scheme || fr.desc,
+        ms: ms
+      };
+    }
+  }
+  var freshness = Object.keys(freshMap).sort().map(function(k) { return freshMap[k]; });
+
+  return {
+    totalRowsAudited: rowsList.length,
+    duplicateCount: duplicates.length,
+    duplicates: duplicates,
+    gapCount: negativeBalanceGaps.length,
+    negativeBalanceGaps: negativeBalanceGaps,
+    integrityIssueCount: integrityIssues.length,
+    integrityIssues: integrityIssues.slice(0, 50),
+    freshness: freshness
+  };
+}
+
+/**
  * Whitelist: Client-callable function to toggle system tabs visibility.
  */
 function toggleSheetTabsVisibility(hide) {

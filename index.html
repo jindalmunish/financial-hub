@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full">
+<html lang="en" class="h-full" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1202,6 +1202,7 @@
     <a class="nav-link" onclick="navigateTo('sips')">SIPs</a>
     <a class="nav-link" onclick="navigateTo('tax')">Tax Analysis</a>
     <a class="nav-link" onclick="navigateTo('transactions')">Transactions</a>
+    <a class="nav-link" onclick="navigateTo('import')">📥 Update Transactions</a>
     <a class="nav-link" onclick="navigateTo('daily')">Daily Work</a>
     <a class="nav-link" onclick="navigateTo('health')">Data Health</a>
   </nav>
@@ -1813,7 +1814,7 @@
     // Global State
     let rawData = null;
     let historyStack = ['overview'];
-    let currentTheme = localStorage.getItem('theme') || 'dark';
+    let currentTheme = localStorage.getItem('mj_theme_v2') || 'light';
     let sortState = {};
     let selectedAssetFilter = null;
 
@@ -1877,14 +1878,12 @@
       }
     }
 
-    if (currentTheme === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light');
-    }
+    document.documentElement.setAttribute('data-theme', currentTheme);
 
     function toggleTheme() {
       currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', currentTheme);
-      localStorage.setItem('theme', currentTheme);
+      localStorage.setItem('mj_theme_v2', currentTheme);
     }
 
     // 1. ALL AMOUNTS WITHOUT DECIMALS (Whole Rupee format - Req 2)
@@ -2643,6 +2642,9 @@
           break;
         case 'transactions':
           renderTransactions(app);
+          break;
+        case 'import':
+          renderImportTransactions(app);
           break;
         case 'daily':
           renderDailyWork(app);
@@ -5408,6 +5410,435 @@
       } else {
         alert('Sheet tab visibility controls operate directly inside your Google Sheet (Apps Script). Open your Google Sheet menu "MJ Portfolio" to hide or unhide tabs.');
       }
+    }
+
+    // =========================================================================
+    // 10. UPDATE TRANSACTIONS TAB (Smart Paste Import, Deduplication & Audit)
+    // =========================================================================
+    let lastTxImportResult = null;
+    let savedTxPasteText = '';
+
+    function renderImportTransactions(app) {
+      app.innerHTML = `
+        <div class="card" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <h2 style="font-size:18px; font-weight:800; color:var(--text); margin-bottom:4px;">📥 Smart Transaction Updater &amp; Whole-Ledger Auditor</h2>
+              <p style="font-size:13px; color:var(--text-muted); line-height:1.5;">
+                Copy-paste rows directly from <strong>MFCentral</strong>, <strong>Broker Tradebooks (Zerodha, Groww, Sharekhan, etc.)</strong>, or <strong>Excel / Google Sheets</strong>.
+                Only genuinely new entries are appended to your master <code>Transection</code> sheet — duplicates are automatically skipped, the entire ledger is audited for duplicates &amp; gaps, and your portfolio refreshes immediately.
+              </p>
+            </div>
+          </div>
+
+          <!-- Controls Row -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:14px; padding:12px; border-radius:10px; background:var(--table-stripe); border:1px solid var(--card-border);">
+            <div>
+              <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Investor (if not in paste)</label>
+              <select id="txImportWho" style="width:100%;">
+                <option value="MJ">MJ (Munish)</option>
+                <option value="JJ">JJ (Janvi)</option>
+                <option value="SK">SK</option>
+                <option value="SG">SG</option>
+                <option value="GJ">GJ</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Default Asset Type (if not in paste)</label>
+              <select id="txImportType" style="width:100%;">
+                <option value="AUTO">Auto-Detect (Recommended)</option>
+                <option value="MF">Mutual Fund (MF)</option>
+                <option value="Shares">Shares / ETF</option>
+                <option value="PPF">PPF</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; padding-bottom:6px;">
+                <input type="checkbox" id="txSkipZeroAdmin" checked style="width:16px; height:16px; accent-color:var(--primary);" />
+                Skip zero-unit KYC / Nominee rows
+              </label>
+            </div>
+          </div>
+
+          <!-- Paste Textbox -->
+          <div style="margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label for="txPasteBox" style="font-size:12px; font-weight:700; color:var(--text);">Paste Entries Below (Tab, Comma, or Pipe separated — with or without header row):</label>
+              <button class="btn btn-outline btn-sm" onclick="document.getElementById('txPasteBox').value=''; savedTxPasteText='';" style="padding:4px 10px; font-size:11px;">Clear Box</button>
+            </div>
+            <textarea id="txPasteBox" rows="8" placeholder="Examples you can paste directly (multiple lines supported):&#10;• MFCentral:  Parag Parikh Flexi Cap Fund - Direct Plan - Growth   04-Dec-2026   SIP Purchase   10,000   96.3596   103.778&#10;• Broker:     Reliance   04-Dec-2026   Buy   10   1341.60   13416   18.50&#10;• Sheet Row:  MJ   MF   ICICI Prudential Nifty 50 Index Fund   SIP   04-Dec-2026   272.11   36.750   10000   0" style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:'JetBrains Mono', monospace; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
+          </div>
+
+          <!-- Action Buttons -->
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <button class="btn" style="background:#059669; color:#ffffff; padding:10px 18px; font-size:13px; font-weight:700;" onclick="executeTransactionImport(false)">
+              🚀 Parse, Update Sheet &amp; Audit Portfolio
+            </button>
+            <button class="btn btn-outline" style="padding:10px 16px; font-size:13px;" onclick="executeTransactionImport(true)">
+              👁 Preview Only (Dry Run)
+            </button>
+            <button class="btn btn-outline" style="padding:10px 16px; font-size:13px; border-color:var(--primary); color:var(--primary);" onclick="executeWholeSheetAudit()">
+              🔍 Audit Whole Sheet (No Paste Needed)
+            </button>
+          </div>
+        </div>
+
+        <!-- Results & Audit Summary Container -->
+        <div id="txImportResultPanel"></div>
+      `;
+
+      const box = document.getElementById('txPasteBox');
+      if (box && savedTxPasteText) box.value = savedTxPasteText;
+      if (lastTxImportResult) renderImportSummaryUI(lastTxImportResult);
+    }
+
+    async function executeTransactionImport(dryRun) {
+      const box = document.getElementById('txPasteBox');
+      const rawText = box ? box.value.trim() : '';
+      savedTxPasteText = rawText;
+
+      if (!rawText) {
+        alert('Please paste transaction entries in the textbox first — or click "Audit Whole Sheet" to check existing records.');
+        return;
+      }
+
+      const defaultWho = (document.getElementById('txImportWho') || {}).value || 'MJ';
+      const defaultType = (document.getElementById('txImportType') || {}).value || 'AUTO';
+      const skipZeroAdmin = (document.getElementById('txSkipZeroAdmin') || {}).checked !== false;
+
+      showLoading(true, dryRun
+        ? 'Parsing pasted entries & checking against whole sheet (Preview)...'
+        : 'Deduplicating, updating Google Sheet Transection tab & auditing whole ledger...');
+
+      const payload = { rawText, defaultWho, defaultType, skipZeroAdmin, dryRun };
+
+      try {
+        let res = null;
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.importAndAuditTransactions === 'function') {
+          res = await new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler(reject)
+              .importAndAuditTransactions(payload);
+          });
+        } else {
+          // GitHub Pages execution: PIN-authenticated POST to Apps Script writer (text/plain avoids CORS preflight)
+          const resp = await fetch(MARKET_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(Object.assign({ action: 'importTransactions', pin: MASTER_PIN }, payload))
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          res = await resp.json();
+        }
+
+        showLoading(false);
+        if (!res || res.status !== 'SUCCESS') {
+          alert('Import failed: ' + (res && res.message ? res.message : 'Unknown error'));
+          return;
+        }
+
+        lastTxImportResult = res;
+
+        // If new rows were actually written, refresh live portfolio state immediately!
+        if (!dryRun && res.addedCount > 0) {
+          if (res.dashboardData) {
+            rawData = res.dashboardData;
+            populateDynamicSelectors(rawData);
+            updateHeaderMetrics();
+          } else if (rawData && Array.isArray(rawData.transactions)) {
+            res.addedItems.forEach(item => {
+              rawData.transactions.push([
+                item.who, item.type, item.scheme, item.desc, item.date,
+                item.nav, item.units, item.amount, item.charges || 0,
+                '', '', '', Date.now(), ''
+              ]);
+            });
+            if (rawData.updateStatus) {
+              rawData.updateStatus.totalTransactions = rawData.transactions.length;
+            }
+            syncClientSideLiveData(true);
+          }
+          // Clear paste box after successful write so accidental double-click won't re-submit
+          if (box) box.value = '';
+          savedTxPasteText = '';
+        }
+
+        renderImportSummaryUI(res);
+      } catch (err) {
+        showLoading(false);
+        alert('Error updating transactions: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    async function executeWholeSheetAudit() {
+      showLoading(true, 'Scanning entire Transection Google Sheet for duplicates, oversold gaps & discrepancies...');
+      try {
+        let res = null;
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.auditWholeTransectionSheet === 'function') {
+          res = await new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler(reject)
+              .auditWholeTransectionSheet();
+          });
+        } else {
+          const resp = await fetch(MARKET_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'auditTransactions', pin: MASTER_PIN })
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          res = await resp.json();
+        }
+        showLoading(false);
+        if (!res || res.status !== 'SUCCESS') {
+          alert('Audit failed: ' + (res && res.message ? res.message : 'Unknown error'));
+          return;
+        }
+        lastTxImportResult = res;
+        renderImportSummaryUI(res);
+      } catch (err) {
+        showLoading(false);
+        alert('Audit error: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    function escapeHtmlTx(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderImportSummaryUI(res) {
+      const panel = document.getElementById('txImportResultPanel');
+      if (!panel || !res) return;
+      const audit = res.audit || {};
+      const isDry = !!res.dryRun;
+      const isAuditOnly = (res.totalLinesPasted || 0) === 0;
+
+      const bannerBg = isAuditOnly
+        ? 'rgba(37, 99, 235, 0.10)'
+        : (isDry ? 'rgba(217, 119, 6, 0.12)' : 'rgba(5, 150, 105, 0.12)');
+      const bannerBorder = isAuditOnly
+        ? '#2563eb'
+        : (isDry ? '#d97706' : '#059669');
+      const bannerTitle = isAuditOnly
+        ? '🔍 Whole-Ledger Audit Completed (' + (audit.totalRowsAudited || 0) + ' Rows Scanned)'
+        : (isDry
+            ? '👁 PREVIEW ONLY (Nothing Written Yet) — ' + res.addedCount + ' New Entries Ready to Add'
+            : '✅ Google Sheet Updated & Whole Ledger Audited — ' + res.addedCount + ' New Entries Added');
+
+      let html = `
+        <div class="card" style="margin-bottom:18px; border-left:4px solid ${bannerBorder}; background:${bannerBg};">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <strong style="font-size:15px; color:var(--text);">${bannerTitle}</strong>
+            <span style="font-size:12px; color:var(--text-muted);">Format: <strong>${escapeHtmlTx(res.detectedFormat || 'Sheet Audit')}</strong> &bull; Checked: ${escapeHtmlTx(res.checkedAt || '')}</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:10px; margin-top:14px;">
+            ${!isAuditOnly ? `
+              <div class="metric-card" style="padding:10px;"><div class="metric-label">Lines Pasted</div><div class="metric-val">${res.totalLinesPasted || 0}</div></div>
+              <div class="metric-card" style="padding:10px;"><div class="metric-label">${isDry ? 'Would Add (New)' : 'Added to Sheet'}</div><div class="metric-val positive">${res.addedCount || 0}</div></div>
+              <div class="metric-card" style="padding:10px;"><div class="metric-label">Duplicates Skipped</div><div class="metric-val" style="color:var(--warning);">${res.skippedDuplicateCount || 0}</div></div>
+              <div class="metric-card" style="padding:10px;"><div class="metric-label">Admin / Unparsed</div><div class="metric-val" style="color:var(--text-muted);">${(res.skippedAdminCount || 0)} / ${(res.unparsedCount || 0)}</div></div>
+            ` : ''}
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Total Sheet Rows</div><div class="metric-val">${audit.totalRowsAudited || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Sheet Duplicates</div><div class="metric-val ${(audit.duplicateCount || 0) > 0 ? 'negative' : 'positive'}">${audit.duplicateCount || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Missing-Buy Gaps</div><div class="metric-val ${(audit.gapCount || 0) > 0 ? 'negative' : 'positive'}">${audit.gapCount || 0}</div></div>
+            <div class="metric-card" style="padding:10px;"><div class="metric-label">Math / Field Issues</div><div class="metric-val ${(audit.integrityIssueCount || 0) > 0 ? 'negative' : 'positive'}">${audit.integrityIssueCount || 0}</div></div>
+          </div>
+        </div>
+      `;
+
+      // 1. Newly Added Entries Table
+      if (res.addedItems && res.addedItems.length > 0) {
+        html += `
+          <div class="card" style="margin-bottom:18px;">
+            <h3 style="font-size:15px; font-weight:800; color:var(--success); margin-bottom:10px;">
+              ${isDry ? '👁 Entries Ready to Append' : '✅ Newly Added to Transection Sheet'} (${res.addedItems.length})
+            </h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Sheet Row</th><th>Who</th><th>Type</th><th>Date</th><th>Scheme / Script</th><th>Description</th><th style="text-align:right;">NAV/Price</th><th style="text-align:right;">Units</th><th style="text-align:right;">Amount (₹)</th></tr></thead>
+                <tbody>
+                  ${res.addedItems.map(it => `
+                    <tr>
+                      <td><strong>#${it.rowNum}</strong></td>
+                      <td>${escapeHtmlTx(it.who)}</td>
+                      <td>${escapeHtmlTx(it.type)}</td>
+                      <td style="white-space:nowrap;">${escapeHtmlTx(it.date)}</td>
+                      <td>${escapeHtmlTx(it.scheme)}</td>
+                      <td>${escapeHtmlTx(it.desc)}</td>
+                      <td style="text-align:right;">${formatNAV(it.nav)}</td>
+                      <td style="text-align:right;">${Number(it.units || 0).toFixed(3)}</td>
+                      <td style="text-align:right; font-weight:700;">${formatINR(it.amount)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // 2. Skipped Duplicates from Paste
+      if (res.skippedDuplicates && res.skippedDuplicates.length > 0) {
+        html += `
+          <div class="card" style="margin-bottom:18px;">
+            <h3 style="font-size:15px; font-weight:800; color:var(--warning); margin-bottom:10px;">
+              ⏭ Duplicates Safely Skipped (${res.skippedDuplicates.length})
+            </h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Paste Line</th><th>Who</th><th>Date</th><th>Scheme / Script</th><th style="text-align:right;">Units</th><th style="text-align:right;">Amount</th><th>Matched Existing Record</th></tr></thead>
+                <tbody>
+                  ${res.skippedDuplicates.map(d => `
+                    <tr>
+                      <td>Line ${d.lineNo}</td>
+                      <td>${escapeHtmlTx(d.who)}</td>
+                      <td style="white-space:nowrap;">${escapeHtmlTx(d.date)}</td>
+                      <td>${escapeHtmlTx(d.scheme)}</td>
+                      <td style="text-align:right;">${Number(d.units || 0).toFixed(3)}</td>
+                      <td style="text-align:right;">${formatINR(d.amount)}</td>
+                      <td style="font-size:12px; color:var(--text-muted);">${escapeHtmlTx(d.reason)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // 3. Unparsed Lines Warning
+      if (res.unparsedLines && res.unparsedLines.length > 0) {
+        html += `
+          <div class="card" style="margin-bottom:18px; border-left:4px solid var(--danger);">
+            <h3 style="font-size:15px; font-weight:800; color:var(--danger); margin-bottom:10px;">
+              ⚠ Unparsed Lines (${res.unparsedLines.length})
+            </h3>
+            <ul style="padding-left:18px; font-size:12px; color:var(--text); line-height:1.6;">
+              ${res.unparsedLines.map(u => `<li><strong>Line ${u.lineNo}</strong> (${escapeHtmlTx(u.reason)}): <code>${escapeHtmlTx(u.raw)}</code></li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+
+      // 4. Whole-Sheet Audit: Duplicate Pairs Found Across Entire Transection Sheet
+      html += `<div class="card" style="margin-bottom:18px;">
+        <h3 style="font-size:15px; font-weight:800; color:var(--text); margin-bottom:10px;">
+          🔎 Whole-Sheet Audit Summary (${audit.totalRowsAudited || 0} Total Rows in Transection)
+        </h3>`;
+
+      if ((audit.duplicates || []).length === 0) {
+        html += `<p style="font-size:13px; color:var(--success); font-weight:700; margin-bottom:10px;">✅ Zero duplicate entries found across the entire Transection sheet.</p>`;
+      } else {
+        html += `
+          <div style="margin-bottom:14px;">
+            <div style="font-size:13px; font-weight:700; color:var(--danger); margin-bottom:6px;">⚠ Existing Duplicate Pairs Detected in Sheet (${audit.duplicates.length}):</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Sheet Rows</th><th>Who</th><th>Type</th><th>Date</th><th>Scheme / Script</th><th>Description</th><th style="text-align:right;">Units</th><th style="text-align:right;">Amount</th></tr></thead>
+                <tbody>
+                  ${audit.duplicates.map(dup => `
+                    <tr>
+                      <td><strong>Row #${dup.rowA} &amp; #${dup.rowB}</strong></td>
+                      <td>${escapeHtmlTx(dup.who)}</td>
+                      <td>${escapeHtmlTx(dup.type)}</td>
+                      <td style="white-space:nowrap;">${escapeHtmlTx(dup.date)}</td>
+                      <td>${escapeHtmlTx(dup.scheme)}</td>
+                      <td>${escapeHtmlTx(dup.desc)}</td>
+                      <td style="text-align:right;">${Number(dup.units || 0).toFixed(3)}</td>
+                      <td style="text-align:right; font-weight:700;">${formatINR(dup.amount)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // 5. Missing-Buy / Oversold Gaps
+      if ((audit.negativeBalanceGaps || []).length === 0) {
+        html += `<p style="font-size:13px; color:var(--success); font-weight:700; margin-bottom:10px;">✅ Zero oversold / missing-Buy unit gaps found across all holdings.</p>`;
+      } else {
+        html += `
+          <div style="margin-bottom:14px;">
+            <div style="font-size:13px; font-weight:700; color:var(--danger); margin-bottom:6px;">⚠ Missing-Buy / Oversold Gaps Detected (${audit.negativeBalanceGaps.length}):</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Row #</th><th>Who</th><th>Type</th><th>Date</th><th>Scheme / Script</th><th>Gap Detail</th></tr></thead>
+                <tbody>
+                  ${audit.negativeBalanceGaps.map(g => `
+                    <tr>
+                      <td><strong>#${g.rowNum}</strong></td>
+                      <td>${escapeHtmlTx(g.who)}</td>
+                      <td>${escapeHtmlTx(g.type)}</td>
+                      <td style="white-space:nowrap;">${escapeHtmlTx(g.date)}</td>
+                      <td>${escapeHtmlTx(g.scheme)}</td>
+                      <td style="font-size:12px; color:var(--danger);">${escapeHtmlTx(g.message)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // 6. Math / Integrity Issues
+      if ((audit.integrityIssues || []).length === 0) {
+        html += `<p style="font-size:13px; color:var(--success); font-weight:700; margin-bottom:10px;">✅ Zero math (Units × NAV vs Amount) or missing-field issues detected.</p>`;
+      } else {
+        html += `
+          <div style="margin-bottom:14px;">
+            <div style="font-size:13px; font-weight:700; color:var(--warning); margin-bottom:6px;">⚠ Data Integrity / Math Discrepancies (${audit.integrityIssueCount}):</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Row #</th><th>Who</th><th>Scheme / Script</th><th>Discrepancy</th></tr></thead>
+                <tbody>
+                  ${audit.integrityIssues.map(iss => `
+                    <tr>
+                      <td><strong>#${iss.rowNum}</strong></td>
+                      <td>${escapeHtmlTx(iss.who)}</td>
+                      <td>${escapeHtmlTx(iss.scheme)}</td>
+                      <td style="font-size:12px;">${escapeHtmlTx(iss.issue)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // 7. Account Freshness Table
+      if (audit.freshness && audit.freshness.length > 0) {
+        html += `
+          <div style="margin-top:14px;">
+            <div style="font-size:13px; font-weight:700; color:var(--text); margin-bottom:6px;">📅 Account &amp; Asset Freshness (Latest Recorded Entry per Bucket):</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Investor</th><th>Asset Type</th><th>Latest Entry Date</th><th>Age</th><th>Last Scheme / Entry</th></tr></thead>
+                <tbody>
+                  ${audit.freshness.map(fr => `
+                    <tr>
+                      <td><strong>${escapeHtmlTx(fr.who)}</strong></td>
+                      <td>${escapeHtmlTx(fr.type)}</td>
+                      <td style="white-space:nowrap; font-weight:700;">${escapeHtmlTx(fr.lastDate)}</td>
+                      <td style="color:${fr.daysAgo > 35 ? 'var(--warning)' : 'var(--success)'}; font-weight:700;">${fr.daysAgo} days ago</td>
+                      <td style="font-size:12px; color:var(--text-muted);">${escapeHtmlTx(fr.lastScheme)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      html += `</div>`;
+      panel.innerHTML = html;
     }
 
     window.onload = init;
