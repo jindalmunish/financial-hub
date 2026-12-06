@@ -1470,6 +1470,7 @@ function buildFlowsRows_(records) {
   var rows = [];
   for (var fk in flowMap) {
     var f = flowMap[fk];
+    if (f.sipIn === 0 && f.lumpIn === 0 && f.mfOut === 0 && f.shBuy === 0 && f.shSell === 0) continue;
     var net = (f.sipIn + f.lumpIn + f.shBuy) - (f.mfOut + f.shSell);
     rows.push([
       f.who,
