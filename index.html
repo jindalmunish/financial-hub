@@ -2026,40 +2026,45 @@
           })
           .getDashboardData();
       } else {
-        // GitHub Pages / Standalone execution
-        if (window.__PORTFOLIO_VERIFIED_DATA) {
+        // GitHub Pages / Standalone execution: ALWAYS fetch LIVE dashboard calculated directly from Google Sheet Transection tab!
+        fetchLivePortfolioDashboard(false);
+      }
+    }
+
+    async function fetchLivePortfolioDashboard(isSilent) {
+      if (!isSilent) showLoading(true, 'Loading live portfolio ledger (Holdings, Fund Flow & Transactions) from Google Sheet...');
+      try {
+        const resp = await fetch(MARKET_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'getPortfolioDashboard', pin: MASTER_PIN })
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        if (!data || data.status !== 'SUCCESS' || !Array.isArray(data.holdings)) {
+          throw new Error((data && data.message) ? data.message : 'Invalid live portfolio response');
+        }
+        rawData = data;
+        if (!isSilent) showLoading(false);
+        populateDynamicSelectors(rawData);
+        updatePPFToggleButtonUI();
+        updateHeaderMetrics();
+        renderPage(historyStack[historyStack.length - 1]);
+        // Overlay freshest AMFI NAVs & NSE Share/ETF quotes in background
+        syncClientSideLiveData(true);
+        return true;
+      } catch (err) {
+        console.warn('Live portfolio ledger fetch failed, falling back to baseline snapshot:', err);
+        if (!rawData && window.__PORTFOLIO_VERIFIED_DATA) {
           rawData = window.__PORTFOLIO_VERIFIED_DATA;
-          showLoading(false);
           populateDynamicSelectors(rawData);
           updatePPFToggleButtonUI();
           updateHeaderMetrics();
           renderPage(historyStack[historyStack.length - 1]);
-          // Automatically sync latest live AMFI NAVs & NSE Share/ETF quotes in background
           syncClientSideLiveData(true);
-        } else {
-          // Attempt fetch from Apps Script Web API endpoint
-          fetch('https://script.google.com/macros/s/AKfycbwIODTxZ7ylDVKzrJFwyvHQzWGdDlM_SP6KeXAiZf4v9shtdmgZ6samObJ1ljSRQbsj/exec?action=getDashboardData')
-            .then(res => res.json())
-            .then(data => {
-              rawData = data;
-              showLoading(false);
-              populateDynamicSelectors(data);
-              updatePPFToggleButtonUI();
-              updateHeaderMetrics();
-              renderPage(historyStack[historyStack.length - 1]);
-            })
-            .catch(err => {
-              showLoading(false);
-              console.warn('API fetch restricted, loading baseline data:', err);
-              if (window.__PORTFOLIO_VERIFIED_DATA) {
-                rawData = window.__PORTFOLIO_VERIFIED_DATA;
-                populateDynamicSelectors(rawData);
-                updatePPFToggleButtonUI();
-                updateHeaderMetrics();
-                renderPage(historyStack[historyStack.length - 1]);
-              }
-            });
         }
+        if (!isSilent) showLoading(false);
+        return false;
       }
     }
 
@@ -2070,7 +2075,7 @@
     }
 
     function triggerManualSync() {
-      showLoading(true, 'Syncing Live Prices & Recalculating...');
+      showLoading(true, 'Syncing Live Transactions, Holdings, Fund Flow & Prices...');
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
           .withSuccessHandler((data) => {
@@ -2087,7 +2092,7 @@
           })
           .triggerManualUpdate();
       } else {
-        syncClientSideLiveData();
+        fetchLivePortfolioDashboard(false);
       }
     }
 
@@ -5600,6 +5605,9 @@
           rawData = res.dashboardData;
           populateDynamicSelectors(rawData);
           updateHeaderMetrics();
+          syncClientSideLiveData(true);
+        } else {
+          fetchLivePortfolioDashboard(true);
         }
         renderImportSummaryUI(res);
       } catch (err) {
@@ -5777,18 +5785,9 @@
             rawData = res.dashboardData;
             populateDynamicSelectors(rawData);
             updateHeaderMetrics();
-          } else if (rawData && Array.isArray(rawData.transactions)) {
-            res.addedItems.forEach(item => {
-              rawData.transactions.push([
-                item.who, item.type, item.scheme, item.desc, item.date,
-                item.nav, item.units, item.amount, item.charges || 0,
-                '', '', '', Date.now(), ''
-              ]);
-            });
-            if (rawData.updateStatus) {
-              rawData.updateStatus.totalTransactions = rawData.transactions.length;
-            }
             syncClientSideLiveData(true);
+          } else {
+            fetchLivePortfolioDashboard(true);
           }
           // Clear paste box after successful write so accidental double-click won't re-submit
           if (box) box.value = '';
