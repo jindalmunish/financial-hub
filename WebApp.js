@@ -655,7 +655,11 @@ function reconcileHoldingsSnapshot(payload) {
     var cid = resolveCid(t.scheme, t.type, '');
     if (!lotsByCanon[cid]) lotsByCanon[cid] = { canonicalId: cid, displayName: canonicalDisplay[cid] || t.scheme, type: t.type, lots: [] };
     if (t.dir === 'BUY') {
-      lotsByCanon[cid].lots.push({ units: t.units, unitCost: t.units > 0 ? (t.amount + t.charges) / t.units : t.nav });
+      lotsByCanon[cid].lots.push({
+        units: t.units,
+        unitCost: t.units > 0 ? (t.amount + t.charges) / t.units : t.nav,
+        unitCostEx: t.units > 0 ? t.amount / t.units : t.nav
+      });
     } else if (t.dir === 'SELL') {
       var rem = t.units, lArr = lotsByCanon[cid].lots;
       for (var li = 0; li < lArr.length && rem > 0.0001; li++) {
@@ -668,55 +672,175 @@ function reconcileHoldingsSnapshot(payload) {
 
   var systemHoldings = {};
   for (var ck in lotsByCanon) {
-    var entry = lotsByCanon[ck], sumU = 0, sumC = 0;
+    var entry = lotsByCanon[ck], sumU = 0, sumC = 0, sumCEx = 0;
     for (var l = 0; l < entry.lots.length; l++) {
-      if (entry.lots[l].units > 0.0001) { sumU += entry.lots[l].units; sumC += entry.lots[l].units * entry.lots[l].unitCost; }
+      if (entry.lots[l].units > 0.0001) {
+        sumU += entry.lots[l].units;
+        sumC += entry.lots[l].units * entry.lots[l].unitCost;
+        sumCEx += entry.lots[l].units * entry.lots[l].unitCostEx;
+      }
     }
-    if (sumU > 0.01) systemHoldings[ck] = { canonicalId: ck, name: entry.displayName, type: entry.type, units: parseFloat(sumU.toFixed(3)), cost: Math.round(sumC) };
+    if (sumU > 0.01) {
+      systemHoldings[ck] = { canonicalId: ck, name: entry.displayName, type: entry.type, units: parseFloat(sumU.toFixed(3)), cost: Math.round(sumC), costExCharges: Math.round(sumCEx) };
+    }
   }
 
   var lines = rawText.split(/\r?\n/).map(function(l) { return l.trim(); }).filter(Boolean);
   if (!lines.length) return { status: 'ERROR', message: 'Please paste your MFCentral or Broker holdings snapshot first.' };
 
-  var tabCount = 0, pipeCount = 0;
-  for (var d = 0; d < Math.min(5, lines.length); d++) {
-    tabCount += (lines[d].match(/\t/g) || []).length;
-    pipeCount += (lines[d].match(/\|/g) || []).length;
+  function parseIndianNum(raw) {
+    var s = String(raw || '').trim();
+    if (!s || s === '-' || s === '--' || s === '—' || s === 'N/A' || s === 'NA') return { ok: false, val: 0, isPct: false, hasSuffix: false };
+    var isPct = /%$/.test(s);
+    var clean = s.replace(/[₹$,\s%+]/g, '').replace(/^Rs\.?/i, '');
+    var neg = false;
+    if (clean.charAt(0) === '(' && clean.charAt(clean.length - 1) === ')') { neg = true; clean = clean.slice(1, -1); }
+    var m = clean.match(/^(-?\d+(?:\.\d+)?)(k|l|lac|lakh|lakhs|cr|crore|crores)?$/i);
+    if (!m) return { ok: false, val: 0, isPct: isPct, hasSuffix: false };
+    var num = parseFloat(m[1]);
+    if (isNaN(num)) return { ok: false, val: 0, isPct: isPct, hasSuffix: false };
+    var suf = (m[2] || '').toLowerCase(), mult = 1;
+    if (suf === 'k') mult = 1000;
+    else if (suf === 'l' || suf === 'lac' || suf === 'lakh' || suf === 'lakhs') mult = 100000;
+    else if (suf === 'cr' || suf === 'crore' || suf === 'crores') mult = 10000000;
+    var val = num * mult;
+    return { ok: true, val: neg ? -Math.abs(val) : val, isPct: isPct, hasSuffix: !!suf };
   }
-  var delim = tabCount >= 1 ? '\t' : (pipeCount >= 1 ? '|' : ',');
-  var firstCols = splitDelimitedLine_(lines[0], delim);
-  var lowerFirst = firstCols.map(function(c) { return c.toLowerCase(); });
-  var hasHeader = lowerFirst.some(function(c) {
-    return c.indexOf('scheme') !== -1 || c.indexOf('symbol') !== -1 || c.indexOf('script') !== -1 || c.indexOf('units') !== -1 || c.indexOf('qty') !== -1 || c.indexOf('quantity') !== -1 || c.indexOf('invested') !== -1 || c.indexOf('holding') !== -1;
-  });
 
-  var hMap = null, startIdx = 0;
-  if (hasHeader) {
-    startIdx = 1;
-    hMap = { name: -1, isin: -1, units: -1, cost: -1, curVal: -1, avgCost: -1 };
-    for (var h = 0; h < lowerFirst.length; h++) {
-      var hc = lowerFirst[h];
-      if (hMap.name === -1 && (hc.indexOf('scheme') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('instrument') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('company') !== -1)) hMap.name = h;
-      else if (hMap.isin === -1 && hc.indexOf('isin') !== -1) hMap.isin = h;
-      else if (hMap.units === -1 && (hc.indexOf('unit') !== -1 || hc.indexOf('qty') !== -1 || hc.indexOf('quantity') !== -1 || hc.indexOf('balance') !== -1)) hMap.units = h;
-      else if (hMap.cost === -1 && (hc.indexOf('invested') !== -1 || hc.indexOf('cost value') !== -1 || hc.indexOf('buy value') !== -1 || hc.indexOf('purchase value') !== -1 || hc === 'cost')) hMap.cost = h;
-      else if (hMap.curVal === -1 && (hc.indexOf('current value') !== -1 || hc.indexOf('market value') !== -1 || hc.indexOf('cur val') !== -1 || hc === 'value')) hMap.curVal = h;
-      else if (hMap.avgCost === -1 && (hc.indexOf('avg') !== -1 || hc.indexOf('buy price') !== -1)) hMap.avgCost = h;
+  function splitHoldingLine(line) {
+    if (line.indexOf('\t') !== -1) return line.split('\t').map(function(c) { return c.trim().replace(/^"|"$/g, ''); }).filter(Boolean);
+    if (line.indexOf('|') !== -1) return line.split('|').map(function(c) { return c.trim().replace(/^"|"$/g, ''); }).filter(Boolean);
+    if (line.indexOf(',') !== -1) {
+      if (/^[A-Za-z.\s()]+:\s*[-₹$Rs.\s\d,]+(?:[kKlLcCrR%]|\.\d+)?$/.test(line.trim())) return [line.trim()];
+      var stripped = line.replace(/"[^"]*"/g, 'QUOTED');
+      if (/[^0-9],|,(?!\d{2,3}(?:,\d{2,3})*(?:\.\d+)?(?:\s|$|[a-zA-Z%]))/.test(stripped)) return splitDelimitedLine_(line, ',').filter(Boolean);
+    }
+    return [line.trim()].filter(Boolean);
+  }
+
+  function isHeaderTok(tok) {
+    var t = String(tok || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!t || t.length > 38) return false;
+    return /^(name|scheme(\s*name)?|fund(\s*name)?|symbol|scrip|script|stock|instrument|security|company|holding|holdings|folio(\s*no\.?|\s*number)?|isin|qty|quantity|units?|bal(\.|ance)?\s*units?|avg\.?\s*(price|cost|buy\s*price)?|buy\s*(price|avg\.?|value)|purchase\s*(price|value|cost)|invested(\s*val(ue)?|\s*amt\.?|\s*amount)?|cost(\s*val(ue)?)?|ltp|nav|cmp|price|market\s*price|curr\.?\s*val(ue)?|cur\.?\s*val(ue)?|current\s*val(ue)?|market\s*val(ue)?|present\s*val(ue)?|value|p\s*&\s*l.*|pnl.*|gain.*|loss.*|returns?.*|day.?s?\s*.*|today.?s?\s*.*|1d\s*.*|xirr|cagr|abs(\.|olute)?\s*.*|actions?|type|category|amc|net\s*chg.*|chg\.?.*)$/i.test(t);
+  }
+
+  function isNoiseTok(tok) {
+    var t = String(tok || '').trim().toLowerCase();
+    if (!t || t === '-' || t === '--' || t === '—' || t === '•' || t === '...') return true;
+    return /^(b|s|buy|sell|b\s*\/\s*s|actions?|more|view|details|trade|add|exit|nse|bse|eq|t1|cdsl|nsdl|demat|invest|redeem|switch|sip|total|grand total|subtotal|portfolio total)$/.test(t);
+  }
+
+  function mapHeaderCols(headers) {
+    var hm = { name: -1, isin: -1, units: -1, cost: -1, curVal: -1, avgCost: -1, nav: -1 };
+    for (var h = 0; h < headers.length; h++) {
+      var hc = String(headers[h] || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (hm.name === -1 && (hc === 'name' || hc.indexOf('scheme') !== -1 || hc.indexOf('symbol') !== -1 || hc.indexOf('script') !== -1 || hc.indexOf('scrip') !== -1 || hc.indexOf('instrument') !== -1 || hc.indexOf('fund') !== -1 || hc.indexOf('stock') !== -1 || hc.indexOf('security') !== -1 || hc.indexOf('company') !== -1 || hc.indexOf('holding') !== -1)) hm.name = h;
+      else if (hm.isin === -1 && hc.indexOf('isin') !== -1) hm.isin = h;
+      else if (hm.units === -1 && (hc.indexOf('unit') !== -1 || hc.indexOf('qty') !== -1 || hc.indexOf('quantity') !== -1 || hc.indexOf('balance') !== -1)) hm.units = h;
+      else if (hm.cost === -1 && (hc.indexOf('invested') !== -1 || hc.indexOf('cost value') !== -1 || hc.indexOf('buy value') !== -1 || hc.indexOf('purchase value') !== -1 || hc === 'cost')) hm.cost = h;
+      else if (hm.curVal === -1 && (hc.indexOf('current val') !== -1 || hc.indexOf('market val') !== -1 || hc.indexOf('curr. val') !== -1 || hc.indexOf('curr val') !== -1 || hc.indexOf('cur. val') !== -1 || hc.indexOf('cur val') !== -1 || hc.indexOf('present val') !== -1 || hc === 'value')) hm.curVal = h;
+      else if (hm.avgCost === -1 && (hc.indexOf('avg') !== -1 || hc.indexOf('buy price') !== -1 || hc.indexOf('purchase price') !== -1)) hm.avgCost = h;
+      else if (hm.nav === -1 && (hc === 'nav' || hc === 'ltp' || hc === 'cmp' || hc.indexOf('market price') !== -1 || hc === 'price')) hm.nav = h;
+    }
+    return hm;
+  }
+
+  var headerTokens = [], startIdx = 0;
+  var firstCells = splitHoldingLine(lines[0]);
+  if (firstCells.length >= 2 && firstCells.filter(isHeaderTok).length >= 2) {
+    headerTokens = firstCells; startIdx = 1;
+  } else {
+    var tmpHdrs = [], idx = 0;
+    while (idx < Math.min(lines.length, 20)) {
+      var hCells = splitHoldingLine(lines[idx]);
+      if (hCells.length >= 1 && hCells.every(function(c) { return isHeaderTok(c) || isNoiseTok(c); })) {
+        for (var ci = 0; ci < hCells.length; ci++) tmpHdrs.push(hCells[ci]);
+        idx++;
+      } else break;
+    }
+    if (tmpHdrs.length >= 2) { headerTokens = tmpHdrs; startIdx = idx; }
+  }
+  var hMap = headerTokens.length >= 2 ? mapHeaderCols(headerTokens) : null;
+
+  function classifyCell(c) {
+    if (isNoiseTok(c)) return 'NOISE';
+    if (/^IN[EF][A-Z0-9]{9}$/i.test(c)) return 'ISIN';
+    if (/^folio\b/i.test(c) || /^\d{5,}\/\d+$/.test(c)) return 'FOLIO';
+    if (parseIndianNum(c).ok) return 'NUM';
+    if (isHeaderTok(c)) return 'HEADER';
+    if (/[A-Za-z]/.test(c)) return 'NAME';
+    return 'OTHER';
+  }
+
+  var records = [], curRec = null;
+  function flushCur() { if (curRec && curRec.cells.length > 0) records.push(curRec); curRec = null; }
+
+  for (var p = startIdx; p < lines.length; p++) {
+    var cells = splitHoldingLine(lines[p]);
+    if (!cells.length) continue;
+    if (cells.length === 1 && curRec && /^([A-Za-z.\s()]+):\s*(.+)$/.test(cells[0])) {
+      var lm = cells[0].match(/^([A-Za-z.\s()]+):\s*(.+)$/);
+      if (isHeaderTok(lm[1])) {
+        var valN = parseIndianNum(lm[2]);
+        if (valN.ok) { curRec.labeled[lm[1].toLowerCase().trim()] = valN.val; curRec.hasNum = true; continue; }
+      }
+    }
+    var nonNoise = cells.filter(function(c) { return !isNoiseTok(c); });
+    if (!nonNoise.length) continue;
+    var hasName = false, hasNum = false, allHeaders = true;
+    for (var k = 0; k < nonNoise.length; k++) {
+      var kind = classifyCell(nonNoise[k]);
+      if (kind === 'NAME') hasName = true;
+      if (kind === 'NUM') hasNum = true;
+      if (kind !== 'HEADER') allHeaders = false;
+    }
+    if (allHeaders) { if (curRec && nonNoise.length === 1) curRec.pendingLabel = nonNoise[0].toLowerCase().trim(); continue; }
+    if (hasName && hasNum) {
+      flushCur();
+      records.push({ cells: nonNoise, altNames: [], labeled: {}, pendingLabel: '', hasNum: true, rawLine: lines[p], lineNo: p + 1 });
+    } else if (hasName && !hasNum) {
+      if (curRec && curRec.hasNum) {
+        flushCur();
+        curRec = { cells: nonNoise.slice(), altNames: [], labeled: {}, pendingLabel: '', hasNum: false, rawLine: lines[p], lineNo: p + 1 };
+      } else if (!curRec) {
+        curRec = { cells: nonNoise.slice(), altNames: [], labeled: {}, pendingLabel: '', hasNum: false, rawLine: lines[p], lineNo: p + 1 };
+      } else {
+        curRec.altNames.push(nonNoise[0]);
+      }
+    } else if (curRec) {
+      if (curRec.pendingLabel && nonNoise.length === 1) {
+        var pv = parseIndianNum(nonNoise[0]);
+        if (pv.ok) curRec.labeled[curRec.pendingLabel] = pv.val;
+        curRec.pendingLabel = '';
+      }
+      for (var m = 0; m < nonNoise.length; m++) curRec.cells.push(nonNoise[m]);
+      if (hasNum) curRec.hasNum = true;
     }
   }
+  flushCur();
 
   var pastedAgg = {}, unparsed = [];
-  for (var p = startIdx; p < lines.length; p++) {
-    var cols = splitDelimitedLine_(lines[p], delim);
-    if (cols.length < 2) continue;
+  for (var rIdx = 0; rIdx < records.length; rIdx++) {
+    var rec = records[rIdx], cols = rec.cells;
     var pName = '', pIsin = '', pUnits = 0, pCost = 0, pCurVal = 0, pAvg = 0;
-    if (hMap && hMap.name >= 0) {
+    var labKeys = Object.keys(rec.labeled);
+    if (labKeys.length >= 1) {
+      pName = cols[0] || '';
+      for (var lk = 0; lk < labKeys.length; lk++) {
+        var lkey = labKeys[lk], lv = Math.abs(rec.labeled[lkey]);
+        if (lkey.indexOf('unit') !== -1 || lkey.indexOf('qty') !== -1 || lkey.indexOf('quantity') !== -1) pUnits = lv;
+        else if (lkey.indexOf('invest') !== -1 || lkey.indexOf('cost') !== -1) pCost = lv;
+        else if (lkey.indexOf('curr') !== -1 || lkey.indexOf('market val') !== -1 || lkey === 'value') pCurVal = lv;
+        else if (lkey.indexOf('avg') !== -1) pAvg = lv;
+      }
+      if (pCost === 0 && pUnits > 0 && pAvg > 0) pCost = pUnits * pAvg;
+    } else if (hMap && hMap.name >= 0 && cols.length >= 2) {
       pName = cols[hMap.name] || '';
-      if (hMap.isin >= 0) pIsin = cols[hMap.isin] || '';
-      if (hMap.units >= 0) pUnits = Math.abs(parseCleanNum_(cols[hMap.units]));
-      if (hMap.cost >= 0) pCost = Math.abs(parseCleanNum_(cols[hMap.cost]));
-      if (hMap.curVal >= 0) pCurVal = Math.abs(parseCleanNum_(cols[hMap.curVal]));
-      if (hMap.avgCost >= 0) pAvg = Math.abs(parseCleanNum_(cols[hMap.avgCost]));
+      if (hMap.isin >= 0 && cols[hMap.isin]) pIsin = cols[hMap.isin];
+      if (hMap.units >= 0 && cols[hMap.units]) pUnits = Math.abs(parseIndianNum(cols[hMap.units]).val);
+      if (hMap.cost >= 0 && cols[hMap.cost]) pCost = Math.abs(parseIndianNum(cols[hMap.cost]).val);
+      if (hMap.curVal >= 0 && cols[hMap.curVal]) pCurVal = Math.abs(parseIndianNum(cols[hMap.curVal]).val);
+      if (hMap.avgCost >= 0 && cols[hMap.avgCost]) pAvg = Math.abs(parseIndianNum(cols[hMap.avgCost]).val);
       if (pCost === 0 && pUnits > 0 && pAvg > 0) pCost = pUnits * pAvg;
     } else {
       var nums = [];
@@ -724,18 +848,31 @@ function reconcileHoldingsSnapshot(payload) {
         var v = cols[c];
         if (!v) continue;
         if (/^IN[EF][A-Z0-9]{9}$/i.test(v)) { pIsin = v; continue; }
-        var cl = v.replace(/[₹$,\s()%]/g, '').replace(/^Rs\.?/i, '');
-        if (/^-?\d+(\.\d+)?$/.test(cl) && v.indexOf('%') === -1) nums.push(Math.abs(parseCleanNum_(v)));
-        else if (v.indexOf('%') === -1 && v.length > pName.length) pName = v;
+        if (/^\d{5,}\/\d+$/.test(v)) continue;
+        var pn = parseIndianNum(v);
+        if (pn.ok && !pn.isPct) nums.push(Math.abs(pn.val));
+        else if (!pn.ok && !isNoiseTok(v) && v.length > pName.length) pName = v;
       }
-      if (nums.length >= 1) pUnits = nums[0];
-      if (nums.length >= 2) pCost = nums[1];
-      if (nums.length >= 3) pCurVal = nums[2];
+      if (nums.length >= 4 && nums[0] > 0 && nums[2] > 0 && Math.abs(nums[0] * nums[2] - nums[3]) / Math.max(nums[3], 1) < 0.03) {
+        pUnits = nums[0]; pAvg = nums[1]; pCost = nums[0] * nums[1]; pCurVal = nums[3];
+      } else if (nums.length >= 3 && nums[0] > 0 && nums[1] > 0 && Math.abs(nums[0] * nums[1] - nums[2]) / Math.max(nums[2], 1) < 0.03) {
+        pUnits = nums[0]; pAvg = nums[1]; pCost = nums[2];
+      } else {
+        if (nums.length >= 1) pUnits = nums[0];
+        if (nums.length >= 2) pCost = nums[1];
+        if (nums.length >= 3) pCurVal = nums[2];
+      }
     }
-    if (!pName || pName.toLowerCase() === 'total' || pName.toLowerCase() === 'grand total') continue;
-    if (pUnits === 0 && pCost === 0 && pCurVal === 0) { unparsed.push({ lineNo: p + 1, raw: lines[p] }); continue; }
+    if (!pName || isNoiseTok(pName)) continue;
+    if (pUnits === 0 && pCost === 0 && pCurVal === 0) { unparsed.push({ lineNo: rec.lineNo || (rIdx + 1), raw: rec.rawLine || cols.join(' ') }); continue; }
     var guessType = (assetScope !== 'AUTO') ? assetScope : ((pName.toLowerCase().indexOf('fund') !== -1 || pName.toLowerCase().indexOf('direct') !== -1 || pName.toLowerCase().indexOf('regular') !== -1 || pIsin.indexOf('INF') === 0) ? 'MF' : 'Shares');
     var cidP = resolveCid(pName, guessType, pIsin);
+    if (!systemHoldings[cidP] && rec.altNames && rec.altNames.length) {
+      for (var an = 0; an < rec.altNames.length; an++) {
+        var tryCid = resolveCid(rec.altNames[an], guessType, pIsin);
+        if (systemHoldings[tryCid]) { cidP = tryCid; break; }
+      }
+    }
     if (!pastedAgg[cidP]) pastedAgg[cidP] = { canonicalId: cidP, statementName: pName, type: guessType, units: 0, cost: 0, curVal: 0 };
     pastedAgg[cidP].units = parseFloat((pastedAgg[cidP].units + pUnits).toFixed(3));
     pastedAgg[cidP].cost = Math.round(pastedAgg[cidP].cost + pCost);
@@ -749,14 +886,21 @@ function reconcileHoldingsSnapshot(payload) {
       matchedSysKeys[pk] = true;
       var uDiff = parseFloat((st.units - sys.units).toFixed(3));
       var cDiff = st.cost > 0 ? Math.round(st.cost - sys.cost) : 0;
-      var status = 'MATCHED', note = 'Units reconciled accurately.';
+      var cDiffEx = st.cost > 0 ? Math.round(st.cost - (sys.costExCharges || sys.cost)) : 0;
+      var costTol = Math.max(250, Math.round(sys.cost * 0.005));
+      var matchesIncl = Math.abs(cDiff) <= costTol;
+      var matchesEx = Math.abs(cDiffEx) <= costTol;
+      var status = 'MATCHED', note = 'Units & cost reconciled accurately.';
       if (Math.abs(uDiff) > 0.05) {
         status = 'UNIT_GAP'; stats.unitGaps++;
         note = uDiff > 0 ? ('Sheet is SHORT by ' + Math.abs(uDiff).toFixed(3) + ' units (missing Buy/SIP/Switch-In)') : ('Sheet has EXCESS ' + Math.abs(uDiff).toFixed(3) + ' units (missing Sell or duplicate Buy)');
-      } else if (st.cost > 0 && Math.abs(cDiff) > 100) {
+      } else if (st.cost > 0 && !matchesIncl && !matchesEx) {
         status = 'COST_GAP'; stats.costGaps++;
         note = 'Units match, but Invested Cost differs by ₹' + Math.abs(cDiff).toLocaleString('en-IN');
-      } else stats.matched++;
+      } else {
+        stats.matched++;
+        if (st.cost > 0 && !matchesIncl && matchesEx) note = 'Units & ex-charges cost reconciled (₹' + Math.abs(cDiff).toLocaleString('en-IN') + ' diff is brokerage/STT charges in Sheet).';
+      }
       rows.push({ status: status, type: sys.type, name: sys.name, statementName: st.statementName, sysUnits: sys.units, stmtUnits: st.units, unitDiff: uDiff, sysCost: sys.cost, stmtCost: st.cost, costDiff: cDiff, stmtCurVal: st.curVal, note: note });
     } else {
       stats.missingInSheet++;
