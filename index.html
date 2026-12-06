@@ -556,6 +556,139 @@
     /* Refresh Toast */
     .toast-container { transition: opacity 0.3s ease, transform 0.3s ease; }
     .toast-container.show { opacity: 1 !important; transform: translateY(0) !important; pointer-events: auto !important; }
+
+    /* ========================================================================= */
+    /* MARKET DEPTH GLASSMORPHISM & HIGH-CONTRAST LIGHT THEME OVERRIDES          */
+    /* ========================================================================= */
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    [data-theme="light"] .auth-pin-input {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+
+    [data-theme="light"] #master-view-market {
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    [data-theme="light"] #master-view-market .glass-card {
+      background: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.07) !important;
+    }
+
+    /* Light-mode surface conversions for dark Tailwind utility backgrounds */
+    [data-theme="light"] #master-view-market .bg-slate-950,
+    [data-theme="light"] #master-view-market .bg-slate-950\/95,
+    [data-theme="light"] #master-view-market .bg-slate-950\/90,
+    [data-theme="light"] #master-view-market .bg-slate-950\/80 {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    [data-theme="light"] #master-view-market .bg-slate-900,
+    [data-theme="light"] #master-view-market .bg-slate-900\/90,
+    [data-theme="light"] #master-view-market .bg-slate-900\/60 {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    [data-theme="light"] #master-view-market .bg-blue-950\/30 {
+      background-color: #eff6ff !important;
+      border-color: #bfdbfe !important;
+    }
+
+    [data-theme="light"] #master-view-market .bg-slate-800\/60 {
+      background-color: #e2e8f0 !important;
+    }
+
+    /* Progress bar tracks in Light Mode */
+    [data-theme="light"] #master-view-market .rounded-full.bg-slate-950,
+    [data-theme="light"] #master-view-market .rounded-full.bg-slate-900 {
+      background-color: #e2e8f0 !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    /* Crisp dark typography in Light Mode (preserving white text on solid primary buttons) */
+    [data-theme="light"] #master-view-market .text-white:not(.bg-blue-600):not(.bg-indigo-600):not(#btn-refresh):not(#btn-refresh *) {
+      color: #0f172a !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-slate-200,
+    [data-theme="light"] #master-view-market .text-slate-300 {
+      color: #1e293b !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-slate-400 {
+      color: #475569 !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-emerald-300,
+    [data-theme="light"] #master-view-market .text-emerald-400 {
+      color: #047857 !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-blue-200,
+    [data-theme="light"] #master-view-market .text-blue-300,
+    [data-theme="light"] #master-view-market .text-blue-400 {
+      color: #1d4ed8 !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-amber-300,
+    [data-theme="light"] #master-view-market .text-amber-400,
+    [data-theme="light"] #master-view-market .text-yellow-300 {
+      color: #b45309 !important;
+    }
+
+    [data-theme="light"] #master-view-market .text-rose-400 {
+      color: #be123c !important;
+    }
+
+    /* Borders, dividers & table hover in Light Mode */
+    [data-theme="light"] #master-view-market .border-slate-800,
+    [data-theme="light"] #master-view-market .border-slate-800\/90,
+    [data-theme="light"] #master-view-market .border-slate-800\/80,
+    [data-theme="light"] #master-view-market .border-slate-700 {
+      border-color: #cbd5e1 !important;
+    }
+
+    [data-theme="light"] #master-view-market .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #e2e8f0 !important;
+    }
+
+    [data-theme="light"] #master-view-market tr:hover {
+      background-color: #f1f5f9 !important;
+    }
+
+    /* Keep active Market Depth inner tab & Refresh button high contrast */
+    [data-theme="light"] #master-view-market button.bg-blue-600,
+    [data-theme="light"] #master-view-market button.bg-blue-600 * {
+      color: #ffffff !important;
+    }
+
+    [data-theme="light"] #master-view-market #btn-refresh {
+      background-color: #2563eb !important;
+      border-color: #1d4ed8 !important;
+      color: #ffffff !important;
+    }
+
+    [data-theme="light"] #master-view-market #btn-refresh * {
+      color: #ffffff !important;
+    }
+
+    [data-theme="light"] #master-view-market #btn-refresh:hover {
+      background-color: #1d4ed8 !important;
+    }
+
+    [data-theme="light"] #master-view-market .hover\:text-white:hover:not(.bg-blue-600) {
+      color: #0f172a !important;
+    }
   
   </style>
 </head>
