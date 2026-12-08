@@ -1,67 +1,25 @@
 {
   "status": "SUCCESS",
-  "dataAsOfDate": "04-Dec-2026",
-  "prevDate": "03-Dec-2026",
-  "generatedAt": "07-Dec-2026 15:40:54 IST",
+  "dataAsOfDate": "07-Dec-2026",
+  "prevDate": "04-Dec-2026",
+  "generatedAt": "08-Dec-2026 08:10:08 IST",
   "gsecYield": 7.38,
   "fiiDii": {
-    "date": "04-Dec-2026",
-    "fii": -456.31,
-    "dii": 743.19
+    "date": "07-Dec-2026",
+    "fii": 683.64,
+    "dii": 3344.6
   },
   "ibja": {
     "latest": {
-      "gold": 125747,
-      "silver": 151276
+      "gold": 128945,
+      "silver": 157533
     },
     "prev": {
-      "gold": 127695,
-      "silver": 159509
+      "gold": 125747,
+      "silver": 151276
     }
   },
   "recentSessions": [
-    {
-      "date": "26-Nov-2026",
-      "prices": {
-        "Nifty 50": 25884.5,
-        "Nifty Next 50": 72756.95,
-        "Nifty 500": 24086.5,
-        "Nifty Midcap 150": 22650.0,
-        "Nifty Smallcap 250": 17735.3
-      },
-      "val": {
-        "Nifty 50": {
-          "pe": 21.08,
-          "pb": 3.18,
-          "dy": 1.32
-        },
-        "Nifty Next 50": {
-          "pe": 17.64,
-          "pb": 3.5,
-          "dy": 1.35
-        },
-        "Nifty 500": {
-          "pe": 22.5,
-          "pb": 3.37,
-          "dy": 1.18
-        },
-        "Nifty Midcap 150": {
-          "pe": 28.08,
-          "pb": 3.97,
-          "dy": 0.92
-        },
-        "Nifty Smallcap 250": {
-          "pe": 32.05,
-          "pb": 3.42,
-          "dy": 0.75
-        }
-      },
-      "vix": 16.84,
-      "gsec": 7.38,
-      "usdinr": 92.24,
-      "crude": 92.54,
-      "buffett": 135.2
-    },
     {
       "date": "27-Nov-2026",
       "prices": {
@@ -312,12 +270,54 @@
       "gsec": 7.38,
       "usdinr": 92.25,
       "crude": 91.63,
-      "buffett": 135.1,
-      "fii": -456.31,
-      "dii": 743.19,
-      "gold": 125747,
-      "silver": 151276,
-      "gsr": 83.12
+      "buffett": 135.1
+    },
+    {
+      "date": "07-Dec-2026",
+      "prices": {
+        "Nifty 50": 25921.2,
+        "Nifty Next 50": 73719.55,
+        "Nifty 500": 24236.9,
+        "Nifty Midcap 150": 22811.05,
+        "Nifty Smallcap 250": 18134.5
+      },
+      "val": {
+        "Nifty 50": {
+          "pe": 21.11,
+          "pb": 3.18,
+          "dy": 1.32
+        },
+        "Nifty Next 50": {
+          "pe": 17.87,
+          "pb": 3.54,
+          "dy": 1.34
+        },
+        "Nifty 500": {
+          "pe": 22.64,
+          "pb": 3.4,
+          "dy": 1.18
+        },
+        "Nifty Midcap 150": {
+          "pe": 28.32,
+          "pb": 4.0,
+          "dy": 0.91
+        },
+        "Nifty Smallcap 250": {
+          "pe": 32.74,
+          "pb": 3.5,
+          "dy": 0.73
+        }
+      },
+      "vix": 14.96,
+      "gsec": 7.38,
+      "usdinr": 92.97,
+      "crude": 89.89,
+      "buffett": 136.1,
+      "fii": 683.64,
+      "dii": 3344.6,
+      "gold": 128945,
+      "silver": 157533,
+      "gsr": 81.85
     }
   ]
 }
