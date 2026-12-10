@@ -2,7 +2,7 @@
   "status": "SUCCESS",
   "dataAsOfDate": "09-Dec-2026",
   "prevDate": "08-Dec-2026",
-  "generatedAt": "09-Dec-2026 18:40:27 IST",
+  "generatedAt": "10-Dec-2026 09:17:52 IST",
   "gsecYield": 7.38,
   "fiiDii": {
     "date": "09-Dec-2026",
@@ -11,12 +11,12 @@
   },
   "ibja": {
     "latest": {
-      "gold": 128966,
-      "silver": 157250
+      "gold": 128701,
+      "silver": 155650
     },
     "prev": {
-      "gold": 128945,
-      "silver": 157533
+      "gold": 128966,
+      "silver": 157250
     }
   },
   "recentSessions": [
@@ -308,16 +308,16 @@
           "dy": 0.73
         }
       },
-      "vix": 14.43,
+      "vix": 14.45,
       "gsec": 7.38,
-      "usdinr": 92.43,
-      "crude": 88.47,
+      "usdinr": 92.54,
+      "crude": 89.7,
       "buffett": 136.5,
       "fii": 3412.23,
       "dii": -654.44,
-      "gold": 128966,
-      "silver": 157250,
-      "gsr": 82.01
+      "gold": 128701,
+      "silver": 155650,
+      "gsr": 82.69
     }
   ]
 }
