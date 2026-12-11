@@ -1451,6 +1451,7 @@
       </div>
     </div>
   </div>
+  </div><!-- /#master-view-market -->
 
   <!-- ========================================================================= -->
   <!-- 2. PORTFOLIO HUB APP (LOCKED BEHIND GMAIL / PIN AUTHENTICATION)            -->
@@ -1462,8 +1463,8 @@
       <div class="auth-shield-icon">
         <i class="fa-solid fa-shield-halved"></i>
       </div>
-      <h2 class="text-xl font-extrabold text-white mb-2">Private Portfolio Access</h2>
-      <p class="text-xs text-slate-400 leading-relaxed mb-6">
+      <h2 class="text-xl font-extrabold mb-2" style="color:var(--master-text);">Private Portfolio Access</h2>
+      <p class="text-xs leading-relaxed mb-6" style="color:var(--master-text-muted);">
         This section contains private family wealth holdings, transactions, and net worth metrics. Access is cryptographically restricted to authorized Google accounts only.
       </p>
 
@@ -3444,28 +3445,15 @@
           'ICICI Prudential Nifty 50 Index Fund': 120620
         };
 
-        // 1. Fetch live NSE Stock/ETF prices & Market Depth v2.1 in parallel with strict 4s timeouts
+        // 1. Fetch fast same-origin live feeds FIRST (<100ms) so UI updates immediately without waiting for Apps Script!
         let stockPrices = {};
         let shareAsOfDate = '';
         let mfFeedNavs = {};
         let mfAsOfDate = '';
 
-        const [ghFeedRes, mdV2Res, liveQuotesRes, mfApiSettled] = await Promise.all([
-          fetchWithTimeout('./data/live_quotes_latest.json?t=' + Date.now(), {}, 4000).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 4000).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetchWithTimeout(MARKET_API_URL + '?action=liveQuotes&t=' + Date.now(), {}, 3500).then(r => r.ok ? r.text() : '').then(t => t && !t.trim().startsWith('<') ? JSON.parse(t) : null).catch(() => null),
-          Promise.allSettled(Object.entries(mfCodes).map(async ([name, code]) => {
-            try {
-              const res = await fetchWithTimeout('https://api.mfapi.in/mf/' + code, {}, 4000);
-              if (res.ok) {
-                const d = await res.json();
-                if (d && d.data && d.data.length > 0) {
-                  return { name, code, nav: parseFloat(d.data[0].nav), date: d.data[0].date };
-                }
-              }
-            } catch (e) {}
-            return null;
-          }))
+        const [ghFeedRes, mdV2Res] = await Promise.all([
+          fetchWithTimeout('./data/live_quotes_latest.json?t=' + Date.now(), {}, 3500).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 3500).then(r => r.ok ? r.json() : null).catch(() => null)
         ]);
 
         if (mdV2Res && mdV2Res.status === 'SUCCESS') {
@@ -3477,29 +3465,22 @@
           mfFeedNavs = ghFeedRes.mfNavsByName || {};
           mfAsOfDate = ghFeedRes.mfAsOfDate || '';
         }
-        if (liveQuotesRes && liveQuotesRes.status === 'SUCCESS' && liveQuotesRes.prices) {
-          stockPrices = Object.assign(stockPrices, liveQuotesRes.prices);
-          if (liveQuotesRes.asOfDate) shareAsOfDate = liveQuotesRes.asOfDate;
+
+        // Only query Apps Script liveQuotes if same-origin feed wasn't available (avoids 3.5s blocking delay)
+        if (!ghFeedRes || !ghFeedRes.stockPrices) {
+          const liveQuotesRes = await fetchWithTimeout(MARKET_API_URL + '?action=liveQuotes&t=' + Date.now(), {}, 3500)
+            .then(r => r.ok ? r.text() : '')
+            .then(t => t && !t.trim().startsWith('<') ? JSON.parse(t) : null)
+            .catch(() => null);
+          if (liveQuotesRes && liveQuotesRes.status === 'SUCCESS' && liveQuotesRes.prices) {
+            stockPrices = Object.assign(stockPrices, liveQuotesRes.prices);
+            if (liveQuotesRes.asOfDate) shareAsOfDate = liveQuotesRes.asOfDate;
+          }
         }
 
-        const mfResults = mfApiSettled
-          .filter(r => r.status === 'fulfilled' && r.value)
-          .map(r => r.value);
-
         const navMap = Object.assign({}, mfFeedNavs);
-        for (const r of mfResults) {
-          navMap[r.name] = r.nav;
-          navMap[r.code] = r.nav;
-          if (r.date && !mfAsOfDate) {
-            // Convert dd-mm-yyyy from mfapi to dd-MMM-yyyy
-            const pts = String(r.date).split('-');
-            const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-            if (pts.length === 3 && !isNaN(parseInt(pts[1], 10))) {
-              mfAsOfDate = pts[0] + '-' + (mNames[parseInt(pts[1], 10) - 1] || pts[1]) + '-' + pts[2];
-            } else {
-              mfAsOfDate = r.date;
-            }
-          }
+        if (ghFeedRes && ghFeedRes.mfNavsByCode) {
+          Object.assign(navMap, ghFeedRes.mfNavsByCode);
         }
 
         if (rawData && rawData.holdings) {
