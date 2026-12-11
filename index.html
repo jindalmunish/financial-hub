@@ -747,11 +747,11 @@
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs sm:text-sm">
             <span id="session-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
             <span class="text-slate-300 font-semibold">Market Data As Of:</span>
-            <strong id="lbl-last-date" class="text-emerald-300 font-black mono">04-Dec-2026</strong>
+            <strong id="lbl-last-date" class="text-emerald-300 font-black mono">Syncing...</strong>
             <span id="lbl-live-tag" class="hidden px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">LIVE</span>
           </div>
           <span id="session-badge" class="hidden sm:inline text-slate-400"><strong id="session-text" class="text-slate-300 font-semibold">Session Closed</strong></span>
-          <span class="text-slate-400">Prior: <strong id="lbl-prev-date" class="text-slate-200 mono">03-Dec-2026</strong></span>
+          <span class="text-slate-400">Prior: <strong id="lbl-prev-date" class="text-slate-200 mono">--</strong></span>
         </div>
         <div class="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
           <span class="text-slate-400 font-semibold hidden md:inline"><strong class="text-rose-400 font-bold">0</strong> (Overheated) &rarr; <strong class="text-emerald-400 font-bold">100</strong> (Good to Buy)</span>
@@ -810,13 +810,13 @@
                 <i class="fa-solid fa-compass"></i> Current Market Valuation Stance
               </span>
               <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300 mono">
-                Data Date: <span id="hero-data-date">04-Dec-2026</span>
+                Data Date: <span id="hero-data-date">Syncing...</span>
               </span>
             </div>
             
             <!-- Giant Number -->
             <div class="mt-3 flex items-baseline gap-3">
-              <span id="gauge-score" class="text-6xl sm:text-7xl lg:text-8xl font-black text-white mono tracking-tighter">62</span>
+              <span id="gauge-score" class="text-6xl sm:text-7xl lg:text-8xl font-black text-white mono tracking-tighter">--</span>
               <div class="flex flex-col">
                 <span class="text-xl sm:text-2xl font-bold text-slate-400">/ 100</span>
                 <span class="text-xs font-semibold text-emerald-400">Composite Macro Health</span>
@@ -827,12 +827,12 @@
             <div class="mt-4">
               <span id="gauge-verdict" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm sm:text-base font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-lg shadow-emerald-500/10">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                FAVORABLE TO ACCUMULATE
+                LOADING LIVE MARKET DATA...
               </span>
             </div>
 
             <p id="hero-composite-desc" class="text-sm sm:text-base text-slate-300 leading-relaxed mt-3 max-w-md">
-              Data as of 04-Dec-2026: India VIX 15.06, Nifty 50 P/E 20.93x, Buffett Indicator 135.1%. Favor Large Caps &amp; Silver (GSR 83.1); trim Mid/Smallcaps.
+              Fetching latest NSE, RBI, IBJA &amp; global commodity benchmarks...
             </p>
           </div>
 
@@ -1156,16 +1156,16 @@
           <div class="flex items-center gap-2 flex-wrap">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
             <span class="text-slate-400">Ledger As of:</span>
-            <span class="text-white font-bold bg-slate-800 px-2 py-0.5 rounded border border-slate-700">20-Nov-2026 (401 Txs)</span>
+            <span id="banner-ledger-asof" class="text-white font-bold bg-slate-800 px-2 py-0.5 rounded border border-slate-700">Syncing...</span>
             <span class="text-slate-600">&bull;</span>
             <span class="text-slate-400">Valuation:</span>
-            <span class="text-emerald-400 font-bold bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30">23-Nov-2026 Live Close</span>
+            <span id="banner-val-date" class="text-emerald-400 font-bold bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30">Syncing...</span>
             <span class="text-slate-600">&bull;</span>
             <span class="text-slate-400">Pricing Engine: <strong class="text-slate-200">AMFI NAVs & NSE Quotes</strong></span>
           </div>
           <div class="flex items-center gap-2">
             <span class="text-slate-400">Net Worth:</span>
-            <span id="banner-grand-total" class="text-emerald-400 font-extrabold text-sm">₹53.07 Lakhs</span>
+            <span id="banner-grand-total" class="text-emerald-400 font-extrabold text-sm">--</span>
           </div>
         </div>
       </div>
@@ -1395,9 +1395,33 @@
     // MARKET DEPTH CONTROLLER & SCRIPTS
     // -------------------------------------------------------------------------
     
-    // Injected Server Data from Apps Script
-    var INITIAL_DATA = {"status": "SUCCESS", "asOfDate": "04-Dec-2026", "dataAsOfDate": "04-Dec-2026", "lastDate": "04-Dec-2026", "prevDate": "03-Dec-2026", "updatedAt": "06-Dec-2026 14:13:15 IST", "lastCheckedAt": "06-Dec-2026 14:13:15 IST", "isLiveIntraday": false, "isStale": false, "ageDays": 2, "compositeScore": 62, "compositeVerdict": "FAVORABLE TO ACCUMULATE", "compositeDesc": "Data as of 04-Dec-2026: India VIX 15.06, Nifty 50 P/E 20.93x, Buffett Indicator 135.1%. Favor Large Caps & Silver (GSR 83.1); trim Mid/Smallcaps.", "allocation": {"largeCap": 40, "midSmall": 12, "bullion": 18, "debtCash": 30}, "macroFactors": [{"id": "vix", "category": "Volatility & Sentiment", "name": "India VIX", "current": "15.06", "prev": "15.31", "changePct": -1.63, "unit": "pts", "score": 79, "verdict": "Calm / Low Fear", "desc": "India VIX at 15.06 reflects calm market conditions with low hedging anxiety."}, {"id": "fii", "category": "Institutional Liquidity", "name": "Net FII / FPI Flows", "current": "-₹456.31 Cr", "prev": "-₹1,096.08 Cr", "changePct": 58.37, "unit": "Cr", "score": 45, "verdict": "Mild Outflow", "desc": "NSE provisional cash flow (04-Dec-2026): -₹456.31 Cr."}, {"id": "dii", "category": "Institutional Liquidity", "name": "Net DII Flows", "current": "+₹743.19 Cr", "prev": "+₹18.03 Cr", "changePct": 4021.96, "unit": "Cr", "score": 70, "verdict": "Domestic Support", "desc": "Domestic institutional cash flow (04-Dec-2026): +₹743.19 Cr."}, {"id": "gsec", "category": "Macro Interest Rates", "name": "India 10Y G-Sec Yield", "current": "7.38%", "prev": "7.35%", "changePct": 0.41, "unit": "%", "score": 61, "verdict": "Firm Sovereign Yield", "desc": "Benchmark 10Y G-Sec yield stands at 7.38% (prior: 7.35%)."}, {"id": "usdinr", "category": "Macro Currency", "name": "USD / INR Exchange Rate", "current": "₹92.25", "prev": "₹92.99", "changePct": -0.8, "unit": "INR", "score": 57, "verdict": "Rupee Firming", "desc": "USD/INR at ₹92.25 supported by RBI FX reserves."}, {"id": "crude", "category": "Energy & Trade Deficit", "name": "Crude Oil (Brent)", "current": "$91.63", "prev": "$92.94", "changePct": -1.41, "unit": "$/bbl", "score": 65, "verdict": "Manageable / Watch", "desc": "Brent crude at $91.63/bbl (prior: $92.94)."}, {"id": "gold", "category": "Precious Metals", "name": "Gold (24K · 10 grams)", "current": "₹1,25,747", "prev": "₹1,27,695", "changePct": -1.53, "unit": "₹/10g", "score": 58, "verdict": "Core Wealth Preserver", "desc": "Official IBJA 999 benchmark ₹1,25,747 per 10g (04-Dec-2026)."}, {"id": "silver", "category": "Precious Metals", "name": "Silver (999 · 1 Kilogram)", "current": "₹1,51,276", "prev": "₹1,59,509", "changePct": -5.16, "unit": "₹/1kg", "score": 78, "verdict": "Good to Buy (Deep Value)", "desc": "Official IBJA 999 benchmark ₹1,51,276 per 1kg (04-Dec-2026)."}, {"id": "gsr", "category": "Relative Bullion", "name": "Gold / Silver Ratio (GSR)", "current": "83.12", "prev": "80.06", "changePct": 3.82, "unit": "Ratio", "score": 86, "verdict": "Silver Deeply Discounted", "desc": "At 83.12, Silver trades at a steep historic discount to Gold."}, {"id": "buffett", "category": "Macro Valuation", "name": "Buffett Indicator (M-Cap/GDP)", "current": "135.1%", "prev": "134.7%", "changePct": 0.3, "unit": "%", "score": 26, "verdict": "Stretched / 10Y High Zone", "desc": "India M-Cap/GDP near 135.1% (10Y avg ~85%). Avoid Mid/Smallcap froth."}, {"id": "yield_gap", "category": "Equity Risk Premium", "name": "Bond-Equity Yield Gap", "current": "-2.60%", "prev": "-2.56%", "changePct": -1.56, "unit": "%", "score": 58, "verdict": "Moderate ERP Compression", "desc": "Nifty 50 earnings yield (4.78%) minus 7.38% 10Y G-Sec."}], "factors": [{"id": "vix", "category": "Volatility & Sentiment", "name": "India VIX", "current": "15.06", "prev": "15.31", "changePct": -1.63, "unit": "pts", "score": 79, "verdict": "Calm / Low Fear", "desc": "India VIX at 15.06 reflects calm market conditions with low hedging anxiety."}, {"id": "fii", "category": "Institutional Liquidity", "name": "Net FII / FPI Flows", "current": "-₹456.31 Cr", "prev": "-₹1,096.08 Cr", "changePct": 58.37, "unit": "Cr", "score": 45, "verdict": "Mild Outflow", "desc": "NSE provisional cash flow (04-Dec-2026): -₹456.31 Cr."}, {"id": "dii", "category": "Institutional Liquidity", "name": "Net DII Flows", "current": "+₹743.19 Cr", "prev": "+₹18.03 Cr", "changePct": 4021.96, "unit": "Cr", "score": 70, "verdict": "Domestic Support", "desc": "Domestic institutional cash flow (04-Dec-2026): +₹743.19 Cr."}, {"id": "gsec", "category": "Macro Interest Rates", "name": "India 10Y G-Sec Yield", "current": "7.38%", "prev": "7.35%", "changePct": 0.41, "unit": "%", "score": 61, "verdict": "Firm Sovereign Yield", "desc": "Benchmark 10Y G-Sec yield stands at 7.38% (prior: 7.35%)."}, {"id": "usdinr", "category": "Macro Currency", "name": "USD / INR Exchange Rate", "current": "₹92.25", "prev": "₹92.99", "changePct": -0.8, "unit": "INR", "score": 57, "verdict": "Rupee Firming", "desc": "USD/INR at ₹92.25 supported by RBI FX reserves."}, {"id": "crude", "category": "Energy & Trade Deficit", "name": "Crude Oil (Brent)", "current": "$91.63", "prev": "$92.94", "changePct": -1.41, "unit": "$/bbl", "score": 65, "verdict": "Manageable / Watch", "desc": "Brent crude at $91.63/bbl (prior: $92.94)."}, {"id": "gold", "category": "Precious Metals", "name": "Gold (24K · 10 grams)", "current": "₹1,25,747", "prev": "₹1,27,695", "changePct": -1.53, "unit": "₹/10g", "score": 58, "verdict": "Core Wealth Preserver", "desc": "Official IBJA 999 benchmark ₹1,25,747 per 10g (04-Dec-2026)."}, {"id": "silver", "category": "Precious Metals", "name": "Silver (999 · 1 Kilogram)", "current": "₹1,51,276", "prev": "₹1,59,509", "changePct": -5.16, "unit": "₹/1kg", "score": 78, "verdict": "Good to Buy (Deep Value)", "desc": "Official IBJA 999 benchmark ₹1,51,276 per 1kg (04-Dec-2026)."}, {"id": "gsr", "category": "Relative Bullion", "name": "Gold / Silver Ratio (GSR)", "current": "83.12", "prev": "80.06", "changePct": 3.82, "unit": "Ratio", "score": 86, "verdict": "Silver Deeply Discounted", "desc": "At 83.12, Silver trades at a steep historic discount to Gold."}, {"id": "buffett", "category": "Macro Valuation", "name": "Buffett Indicator (M-Cap/GDP)", "current": "135.1%", "prev": "134.7%", "changePct": 0.3, "unit": "%", "score": 26, "verdict": "Stretched / 10Y High Zone", "desc": "India M-Cap/GDP near 135.1% (10Y avg ~85%). Avoid Mid/Smallcap froth."}, {"id": "yield_gap", "category": "Equity Risk Premium", "name": "Bond-Equity Yield Gap", "current": "-2.60%", "prev": "-2.56%", "changePct": -1.56, "unit": "%", "score": 58, "verdict": "Moderate ERP Compression", "desc": "Nifty 50 earnings yield (4.78%) minus 7.38% 10Y G-Sec."}], "indices": [{"serial": 1, "name": "Nifty 50", "close": "25,698.90", "prevClose": "25,648.50", "changePct": 0.2, "pe": "20.93", "pb": "3.15", "dy": "1.33%", "eps": "₹1,227.85", "yieldGap": "-2.60%", "spread": "1.00x", "score": 65, "score_100": 65, "regime": "FAVORABLE / ACCUMULATE", "action": "Regular SIP + Lump-sum Tranche 1"}, {"serial": 2, "name": "Nifty Next 50", "close": "73,433.60", "prevClose": "73,410.85", "changePct": 0.03, "pe": "17.80", "pb": "3.53", "dy": "1.34%", "eps": "₹4,125.48", "yieldGap": "-1.76%", "spread": "0.85x", "score": 68, "score_100": 68, "regime": "FAVORABLE / ACCUMULATE", "action": "Regular SIP + Lump-sum Tranche 1"}, {"serial": 3, "name": "Nifty Midcap 150", "close": "22,706.25", "prevClose": "22,725.30", "changePct": -0.08, "pe": "28.19", "pb": "3.98", "dy": "0.92%", "eps": "₹805.47", "yieldGap": "-3.83%", "spread": "1.35x", "score": 28, "score_100": 28, "regime": "OVERVALUED / CAUTION", "action": "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap"}, {"serial": 4, "name": "Nifty Smallcap 250", "close": "18,005.75", "prevClose": "18,051.10", "changePct": -0.25, "pe": "32.57", "pb": "3.48", "dy": "0.74%", "eps": "₹552.83", "yieldGap": "-4.31%", "spread": "1.56x", "score": 20, "score_100": 20, "regime": "OVERVALUED / CAUTION", "action": "Cut SIP to 0.5x; trim 20%-30% profits into Large Cap"}, {"serial": 5, "name": "Nifty 500", "close": "24,066.25", "prevClose": "24,049.25", "changePct": 0.07, "pe": "22.49", "pb": "3.37", "dy": "1.18%", "eps": "₹1,070.09", "yieldGap": "-2.93%", "spread": "1.07x", "score": 55, "score_100": 55, "regime": "NEUTRAL / FAIR VALUE", "action": "Maintain baseline SIP; pause fresh lumpsum"}]};
-    INITIAL_DATA.factors = INITIAL_DATA.macroFactors;
+    // Live Market Depth State (ALWAYS loaded live — never renders stale hardcoded dates!)
+    var INITIAL_DATA = null;
+
+    var MARKET_CHART_FALLBACKS = {
+      'vix': { url: 'https://www.tradingview.com/symbols/NSE-INDIAVIX/', source: 'TradingView' },
+      'fii': { url: 'https://trendlyne.com/macro-data/fii-dii/latest/cash-pastmonth/', source: 'Trendlyne' },
+      'dii': { url: 'https://trendlyne.com/macro-data/fii-dii/latest/cash-pastmonth/', source: 'Trendlyne' },
+      'gsec': { url: 'https://www.tradingview.com/symbols/TVC-IN10Y/', source: 'TradingView' },
+      'usdinr': { url: 'https://www.tradingview.com/symbols/USDINR/', source: 'TradingView' },
+      'crude': { url: 'https://www.tradingview.com/symbols/UKOIL/', source: 'TradingView' },
+      'gold': { url: 'https://www.tradingview.com/symbols/MCX-GOLD1!/', source: 'TradingView MCX' },
+      'silver': { url: 'https://www.tradingview.com/symbols/MCX-SILVER1!/', source: 'TradingView MCX' },
+      'gsr': { url: 'https://www.tradingview.com/symbols/TVC-GOLDSILVER/', source: 'TradingView' },
+      'buffett': { url: 'https://www.niftyperatio.in/', source: 'NiftyPERatio' },
+      'yield_gap': { url: 'https://www.screener.in/company/NIFTY/', source: 'Screener.in' },
+      'Nifty 50': { url: 'https://www.tradingview.com/symbols/NSE-NIFTY/', source: 'TradingView' },
+      'Nifty Next 50': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYJR/', source: 'TradingView' },
+      'Nifty Midcap 150': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYMIDCAP150/', source: 'TradingView' },
+      'Nifty Smallcap 250': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYSMLCAP250/', source: 'TradingView' },
+      'Nifty 500': { url: 'https://www.tradingview.com/symbols/NSE-CNX500/', source: 'TradingView' }
+    };
+
+    function getMarketChartMeta(item) {
+      if (item && item.chartUrl) return { url: item.chartUrl, source: item.chartSource || 'Chart' };
+      var key = (item && (item.id || item.name)) || '';
+      return MARKET_CHART_FALLBACKS[key] || MARKET_CHART_FALLBACKS[(item && item.name) || ''] || null;
+    }
 
     function showToast(message, isSuccess, isError) {
       var toast = document.getElementById('refresh-toast');
@@ -1493,6 +1517,19 @@
         var chgClass = isZero ? 'text-slate-400 bg-slate-800/60' : (isPos ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20' : 'text-rose-400 bg-rose-500/10 border border-rose-500/20');
         var chgIcon = isZero ? '' : (isPos ? '<i class="fa-solid fa-arrow-up text-[10px] mr-1"></i>' : '<i class="fa-solid fa-arrow-down text-[10px] mr-1"></i>');
         var chgStr = isZero ? '0.00%' : (isPos ? '+' + item.changePct + '%' : item.changePct + '%');
+        var chart = getMarketChartMeta(item);
+        var titleHtml = chart
+          ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5 min-w-0"><span class="truncate">' + item.name + '</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 shrink-0"></i></a>'
+          : '<span class="truncate">' + item.name + '</span>';
+        var mtdHtml = '';
+        if (item.mtdFormatted) {
+          var mtdPos = (item.mtdValue || 0) >= 0;
+          var mtdCls = mtdPos ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+          mtdHtml = '<div class="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold border ' + mtdCls + '">' +
+            '<span>' + (item.mtdLabel || 'MTD') + (item.mtdSessions ? ' (' + item.mtdSessions + 'd)' : '') + ':</span>' +
+            '<strong class="mono">' + item.mtdFormatted + '</strong>' +
+          '</div>';
+        }
 
         var card = document.createElement('div');
         card.className = "p-4 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-lg space-y-3 w-full";
@@ -1500,8 +1537,8 @@
           '<div class="flex justify-between items-start gap-2">' +
             '<div class="min-w-0">' +
               '<span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">' + item.category + '</span>' +
-              '<h3 class="text-base font-extrabold text-white flex items-center gap-2 mt-0.5 truncate">' +
-                '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + item.name +
+              '<h3 class="text-base font-extrabold text-white flex items-center gap-2 mt-0.5">' +
+                '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + titleHtml +
               '</h3>' +
             '</div>' +
             '<span class="px-2.5 py-1 rounded-lg text-xs font-bold border ' + colors.badge + ' shrink-0">' + item.verdict + '</span>' +
@@ -1510,7 +1547,8 @@
           '<div class="flex justify-between items-baseline pt-1">' +
             '<div>' +
               '<div class="text-xl sm:text-2xl font-black text-white mono">' + item.current + '</div>' +
-              '<span class="text-xs text-slate-400 font-medium">Prior: ' + item.prev + '</span>' +
+              '<span class="text-xs text-slate-400 font-medium block">Prior: ' + item.prev + '</span>' +
+              mtdHtml +
             '</div>' +
             '<div class="text-right">' +
               '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ' + chgClass + '">' + chgIcon + chgStr + ' 1D</span>' +
@@ -1527,9 +1565,10 @@
             '</div>' +
           '</div>' +
 
-          '<p class="text-xs text-slate-300 leading-relaxed pt-1.5 border-t border-slate-800/80">' +
-            item.desc +
-          '</p>';
+          '<div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">' +
+            '<p class="text-xs text-slate-300 leading-relaxed">' + item.desc + '</p>' +
+            (chart ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2 py-1 rounded-lg bg-blue-600/15 hover:bg-blue-600/30 border border-blue-500/30 text-blue-400 text-[11px] font-bold inline-flex items-center gap-1" title="View on ' + chart.source + '"><i class="fa-solid fa-chart-line"></i> Chart</a>' : '') +
+          '</div>';
 
         container.appendChild(card);
       });
@@ -1548,12 +1587,30 @@
         var chgClass = isZero ? 'text-slate-400 bg-slate-800/60' : (isPos ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20' : 'text-rose-400 bg-rose-500/10 border border-rose-500/20');
         var chgIcon = isZero ? '' : (isPos ? '<i class="fa-solid fa-arrow-up text-[10px] mr-1"></i>' : '<i class="fa-solid fa-arrow-down text-[10px] mr-1"></i>');
         var chgStr = isZero ? '0.00%' : (isPos ? '+' + item.changePct + '%' : item.changePct + '%');
+        var chart = getMarketChartMeta(item);
+        var nameCellHtml = chart
+          ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5">' +
+              '<span>' + item.name + '</span>' +
+              '<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 opacity-80"></i>' +
+            '</a>'
+          : item.name;
+        var mtdLine = '';
+        if (item.mtdFormatted) {
+          var mtdPos = (item.mtdValue || 0) >= 0;
+          var mtdCls = mtdPos ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+          mtdLine = '<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ' + mtdCls + '">' +
+            (item.mtdLabel || 'MTD') + (item.mtdSessions ? ' (' + item.mtdSessions + 'd)' : '') + ': <strong class="mono">' + item.mtdFormatted + '</strong>' +
+          '</span></div>';
+        }
 
         var tr = document.createElement('tr');
         tr.className = "hover:bg-slate-800/40 transition";
         tr.innerHTML = 
-          '<td class="py-4 px-5 font-bold text-white flex items-center gap-2.5">' +
-            '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + item.name +
+          '<td class="py-4 px-5 font-bold text-white">' +
+            '<div class="flex items-center gap-2.5">' +
+              '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + nameCellHtml +
+            '</div>' +
+            mtdLine +
           '</td>' +
           '<td class="py-4 px-4 text-slate-400 text-xs font-medium">' + item.category + '</td>' +
           '<td class="py-4 px-4 text-right font-black text-white mono text-base">' + item.current + '</td>' +
@@ -1588,12 +1645,16 @@
         cardsContainer.innerHTML = '';
         indices.forEach(function(idx) {
           var colors = getMeterColor(idx.score);
+          var chart = getMarketChartMeta(idx);
+          var idxNameHtml = chart
+            ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open ' + idx.name + ' live chart on ' + chart.source + '" class="text-xs font-extrabold text-slate-300 hover:text-blue-400 uppercase tracking-wider inline-flex items-center gap-1.5 min-w-0"><span class="truncate">' + idx.serial + '. ' + idx.name + '</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 shrink-0"></i></a>'
+            : '<span class="text-xs font-extrabold text-slate-300 uppercase tracking-wider truncate">' + idx.serial + '. ' + idx.name + '</span>';
           var card = document.createElement('div');
           card.className = "glass-card rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xl flex flex-col justify-between space-y-4 w-full";
           card.innerHTML = 
             '<div>' +
               '<div class="flex justify-between items-start gap-1">' +
-                '<span class="text-xs font-extrabold text-slate-300 uppercase tracking-wider truncate">' + idx.serial + '. ' + idx.name + '</span>' +
+                idxNameHtml +
                 '<span class="px-2 py-0.5 rounded-md text-xs font-bold border ' + colors.badge + ' shrink-0">' + idx.score + '/100</span>' +
               '</div>' +
               '<div class="mt-3">' +
@@ -1617,11 +1678,18 @@
         tbody.innerHTML = '';
         indices.forEach(function(idx) {
           var colors = getMeterColor(idx.score);
+          var chart = getMarketChartMeta(idx);
+          var idxCellHtml = chart
+            ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open ' + idx.name + ' live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5">' +
+                '<span>' + idx.serial + '. ' + idx.name + '</span>' +
+                '<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 opacity-80"></i>' +
+              '</a>'
+            : (idx.serial + '. ' + idx.name);
           var tr = document.createElement('tr');
           tr.className = "hover:bg-slate-800/40 transition";
           tr.innerHTML = 
             '<td class="py-4 px-5 font-bold text-white flex items-center gap-2">' +
-              '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + idx.serial + '. ' + idx.name +
+              '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + idxCellHtml +
             '</td>' +
             '<td class="py-4 px-4 text-right font-black text-white mono text-base">' + idx.close + '</td>' +
             '<td class="py-4 px-4 text-right font-bold mono text-sm ' + (idx.score >= 60 ? 'text-emerald-400' : (idx.score <= 35 ? 'text-rose-400' : 'text-slate-200')) + '">' + idx.pe + '</td>' +
@@ -1731,6 +1799,7 @@
       function finishOk(data, customMsg) {
         if (data && data.status !== 'ERROR' && (data.macroFactors || data.factors)) {
           INITIAL_DATA = data;
+          try { localStorage.setItem('mj_market_depth_live_v2', JSON.stringify(data)); } catch (ce) {}
           renderAllData(data);
         }
         if (!isSilent && btn && icon && text) {
@@ -1738,7 +1807,7 @@
           text.innerText = "Refresh Data";
           btn.classList.remove('opacity-75');
           if (toast && toastMsg) {
-            var dDate = (data && (data.dataAsOfDate || data.lastDate)) || INITIAL_DATA.lastDate || '';
+            var dDate = (data && (data.dataAsOfDate || data.lastDate)) || (INITIAL_DATA && INITIAL_DATA.lastDate) || '';
             toastMsg.innerText = customMsg || ("Synced! Market Data As Of: " + dDate);
             setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 3500);
           }
@@ -1746,12 +1815,22 @@
       }
 
       function finishErr(errMsg) {
+        // Offline fallback ONLY if live fetch fails and nothing is rendered yet
+        if (!INITIAL_DATA) {
+          try {
+            var cached = JSON.parse(localStorage.getItem('mj_market_depth_live_v2') || 'null');
+            if (cached && (cached.macroFactors || cached.factors)) {
+              INITIAL_DATA = cached;
+              renderAllData(cached);
+            }
+          } catch (ce) {}
+        }
         if (!isSilent && btn && icon && text) {
           icon.classList.remove('spinning');
           text.innerText = "Refresh Data";
           btn.classList.remove('opacity-75');
           if (toast && toastMsg) {
-            toastMsg.innerText = errMsg || ("Live sync unavailable — showing data as of " + (INITIAL_DATA.lastDate || '--'));
+            toastMsg.innerText = errMsg || ("Live sync unavailable — showing cached data as of " + ((INITIAL_DATA && INITIAL_DATA.lastDate) || '--'));
             setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 4000);
           }
         }
@@ -1766,8 +1845,8 @@
         return;
       }
 
-      // 2. GitHub Pages / Public Web execution: call public CORS-enabled Market Depth Google Sheets JSON API!
-      var endpoint = MARKET_API_URL + '?json=true' + (isSilent ? '' : '&refresh=true') + '&t=' + Date.now();
+      // 2. GitHub Pages / Public Web execution: ALWAYS pull fresh current data with refresh=true & cache-buster!
+      var endpoint = MARKET_API_URL + '?json=true&refresh=true&t=' + Date.now();
       fetch(endpoint)
         .then(function(r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1782,19 +1861,24 @@
         })
         .catch(function(err) {
           console.warn("Live Market API fetch error:", err);
-          finishErr("Could not reach live sheet API — displaying data as of " + (INITIAL_DATA.lastDate || '--'));
+          finishErr("Could not reach live sheet API — displaying cached data.");
         });
     }
 
-    // Auto-Initialization
+    // Auto-Initialization: NEVER flash stale hardcoded dates; load current live data immediately!
     window.addEventListener('DOMContentLoaded', function() {
       updateSessionBadge();
 
-      if (INITIAL_DATA && (INITIAL_DATA.macroFactors || INITIAL_DATA.factors)) {
-        renderAllData(INITIAL_DATA);
+      var mcMob = document.getElementById('macro-cards-mobile');
+      if (mcMob && !INITIAL_DATA) {
+        mcMob.innerHTML = '<div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-center text-sm text-slate-400 font-semibold"><i class="fa-solid fa-arrows-rotate spinning mr-2 text-blue-400"></i>Loading current market benchmarks...</div>';
+      }
+      var mcDesk = document.getElementById('macro-table-desktop');
+      if (mcDesk && !INITIAL_DATA) {
+        mcDesk.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400 font-semibold"><i class="fa-solid fa-arrows-rotate spinning mr-2 text-blue-400"></i>Loading latest NSE, RBI, IBJA &amp; global benchmarks...</td></tr>';
       }
 
-      // Immediately pull latest live data from Google Sheets on EVERY page load (both Apps Script & GitHub Pages!)
+      // Immediately fetch CURRENT live data from Google Sheets + Feed on EVERY page open & refresh!
       triggerManualRefresh(true);
 
       // Live market auto-refresh during market hours (Mon-Fri 9:15 AM - 4:00 PM IST)
@@ -2534,6 +2618,29 @@
       document.getElementById('metricInvested').textContent = formatINR(totalInv);
       document.getElementById('metricValue').textContent = formatINR(totalVal);
       document.getElementById('metricAsOf').textContent = 'Prices/NAVs As Of: ' + (rawData.asOfDate || '--');
+
+      // Keep top Portfolio Banner Strip 100% live & synchronized
+      try {
+        const bLedger = document.getElementById('banner-ledger-asof');
+        const bVal = document.getElementById('banner-val-date');
+        const bNet = document.getElementById('banner-grand-total');
+        if (bLedger && rawData.updateStatus) {
+          const us = rawData.updateStatus;
+          const latestCandidates = [us.lastMFDate, us.lastShareDate, us.lastPPFDate, us.lastMJDate].filter(d => d && d !== '--');
+          let latestDtStr = latestCandidates[0] || rawData.asOfDate || '--';
+          if (latestCandidates.length > 1) {
+            latestCandidates.sort((a, b) => (parseDateStr(b) - parseDateStr(a)));
+            latestDtStr = latestCandidates[0];
+          }
+          bLedger.textContent = latestDtStr + ' (' + (us.totalTransactions || (rawData.transactions ? rawData.transactions.length : 0)) + ' Txs)';
+        }
+        if (bVal) bVal.textContent = (rawData.asOfDate || '--') + ' Live Close';
+        if (bNet && rawData.holdings) {
+          let grandAll = 0;
+          rawData.holdings.forEach(h => { grandAll += parseFloat(h[9]) || 0; });
+          bNet.textContent = '₹' + (grandAll / 100000).toFixed(2) + ' Lakhs';
+        }
+      } catch (bErr) {}
 
       const profitEl = document.getElementById('metricProfit');
       profitEl.textContent = formatINR(profit);
@@ -6082,9 +6189,6 @@
     // Global Initializer
     window.addEventListener('DOMContentLoaded', function() {
       if (typeof updateSessionBadge === 'function') updateSessionBadge();
-      if (typeof INITIAL_DATA !== 'undefined' && (INITIAL_DATA.macroFactors || INITIAL_DATA.factors)) {
-        if (typeof renderAllData === 'function') renderAllData(INITIAL_DATA);
-      }
     });
   </script>
 </body>
