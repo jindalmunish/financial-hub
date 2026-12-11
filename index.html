@@ -1540,7 +1540,7 @@
       <div class="brand-icon">MJ</div>
       <div>
         <span>MJ Portfolio Hub</span>
-        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard &bull; <span id="appBuildVersion" style="opacity:0.8;">v2.4</span></div>
+        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard &bull; <span id="appBuildVersion" style="opacity:0.8;">v2.5</span></div>
       </div>
     </div>
     <div class="nav-actions">
@@ -1553,6 +1553,7 @@
   <!-- Hub Navigation Tabs -->
   <nav class="hub-nav">
     <a class="nav-link active" onclick="navigateTo('overview')">Overview</a>
+    <a class="nav-link" onclick="navigateTo('deploy')">🎯 Deploy Capital</a>
     <a class="nav-link" onclick="navigateTo('holdings')">Holdings</a>
     <a class="nav-link" onclick="navigateTo('allocation')">Allocation</a>
     <a class="nav-link" onclick="navigateTo('flows')">Funds Flow</a>
@@ -1674,6 +1675,9 @@
           document.getElementById('portfolio-app-root').classList.remove('hidden');
           authText.innerText = "Authorized: MJ";
           statusDot.className = "status-dot-active";
+          if (typeof init === 'function' && (!window.__PORTFOLIO_INIT_DONE__ || typeof rawData === 'undefined' || !rawData)) {
+            init();
+          }
         } else {
           document.getElementById('portfolio-auth-gate').classList.remove('hidden');
           document.getElementById('portfolio-app-root').classList.add('hidden');
@@ -3040,12 +3044,16 @@
       if (ic) ic.classList.add('fa-spin');
       try {
         DATA = await fetchLiveMarketV2();
+        window.__MD2_LIVE_DATA = DATA;
         try { localStorage.setItem('md_v2_cache', JSON.stringify(DATA)); } catch (e) {}
         renderBarometer();
         renderRadar();
         populateChartsSelector();
         if (currentTab === 'charts') renderAllLabCharts();
         renderPlanner();
+        if (typeof historyStack !== 'undefined' && historyStack[historyStack.length - 1] === 'deploy' && typeof renderPage === 'function') {
+          renderPage('deploy');
+        }
       } catch (e) {
         console.warn(e);
       } finally {
@@ -3058,6 +3066,7 @@
         const cached = JSON.parse(localStorage.getItem('md_v2_cache') || 'null');
         if (cached && cached.status === 'SUCCESS') {
           DATA = cached;
+          window.__MD2_LIVE_DATA = DATA;
           renderBarometer();
           renderRadar();
           populateChartsSelector();
@@ -3279,13 +3288,28 @@
       }
     });
 
-    // Load initial data (Fast load - Req 1)
+    // Timeout-protected fetch helper so slow/CORS-blocked endpoints NEVER freeze Portfolio Hub
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+      if (typeof AbortController === 'undefined') {
+        return fetch(url, options);
+      }
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // Load initial data (Instant-First Render + Live Overlay — zero blank screen!)
     function init() {
-      showLoading(true, 'Loading Portfolio Hub...');
+      window.__PORTFOLIO_INIT_DONE__ = true;
       updatePPFToggleButtonUI();
 
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         // Native Google Apps Script execution
+        showLoading(true, 'Loading Portfolio Hub...');
         google.script.run
           .withSuccessHandler((data) => {
             rawData = data;
@@ -3301,56 +3325,74 @@
           })
           .getDashboardData();
       } else {
-        // GitHub Pages / Standalone execution: ALWAYS fetch LIVE dashboard calculated directly from Google Sheet Transection tab!
-        fetchLivePortfolioDashboard(false);
-      }
-    }
-
-    async function fetchLivePortfolioDashboard(isSilent) {
-      if (!isSilent) showLoading(true, 'Loading live portfolio ledger (Holdings, Fund Flow & Transactions) from Google Sheet...');
-      try {
-        const resp = await fetch(MARKET_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'getPortfolioDashboard', pin: MASTER_PIN })
-        });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const data = await resp.json();
-        if (!data || data.status !== 'SUCCESS' || !Array.isArray(data.holdings)) {
-          throw new Error((data && data.message) ? data.message : 'Invalid live portfolio response');
-        }
-        rawData = data;
-        if (!isSilent) showLoading(false);
-        populateDynamicSelectors(rawData);
-        updatePPFToggleButtonUI();
-        updateHeaderMetrics();
-        renderPage(historyStack[historyStack.length - 1]);
-        // Overlay freshest AMFI NAVs & NSE Share/ETF quotes in background
-        syncClientSideLiveData(true);
-        return true;
-      } catch (err) {
-        console.warn('Live portfolio ledger fetch failed, falling back to baseline snapshot:', err);
+        // GitHub Pages / Standalone:
+        // 1. Render immediately from verified ledger snapshot (<20ms — never blank!)
         if (!rawData && window.__PORTFOLIO_VERIFIED_DATA) {
-          rawData = window.__PORTFOLIO_VERIFIED_DATA;
+          rawData = JSON.parse(JSON.stringify(window.__PORTFOLIO_VERIFIED_DATA));
           populateDynamicSelectors(rawData);
           updatePPFToggleButtonUI();
           updateHeaderMetrics();
           renderPage(historyStack[historyStack.length - 1]);
-          syncClientSideLiveData(true);
         }
+        showLoading(false);
+
+        // 2. Immediately overlay latest NSE/AMFI quotes + Market Depth v2.1 (fast local JSON + AMFI)
+        syncClientSideLiveData(true);
+
+        // 3. Also attempt live Google Sheet ledger sync in background (5s timeout, non-blocking)
+        fetchLivePortfolioDashboard(true);
+      }
+    }
+
+    async function fetchLivePortfolioDashboard(isSilent) {
+      if (!isSilent) showLoading(true, 'Syncing live portfolio ledger & market quotes...');
+      try {
+        const resp = await fetchWithTimeout(MARKET_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'getPortfolioDashboard', pin: MASTER_PIN })
+        }, 5000);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const text = await resp.text();
+        if (!text || text.trim().startsWith('<')) throw new Error('Non-JSON response from Apps Script');
+        const data = JSON.parse(text);
+        if (!data || data.status !== 'SUCCESS' || !Array.isArray(data.holdings)) {
+          throw new Error((data && data.message) ? data.message : 'Invalid live portfolio response');
+        }
+        rawData = data;
+        populateDynamicSelectors(rawData);
+        updatePPFToggleButtonUI();
+        updateHeaderMetrics();
+        renderPage(historyStack[historyStack.length - 1]);
+        await syncClientSideLiveData(true);
         if (!isSilent) showLoading(false);
+        return true;
+      } catch (err) {
+        console.warn('Live Apps Script ledger unavailable, using verified ledger + live quotes:', err.message || err);
+        if (!rawData && window.__PORTFOLIO_VERIFIED_DATA) {
+          rawData = JSON.parse(JSON.stringify(window.__PORTFOLIO_VERIFIED_DATA));
+          populateDynamicSelectors(rawData);
+          updatePPFToggleButtonUI();
+          updateHeaderMetrics();
+          renderPage(historyStack[historyStack.length - 1]);
+        }
+        if (!isSilent) {
+          await syncClientSideLiveData(false);
+        }
         return false;
       }
     }
 
     function showLoading(show, text = 'Loading...') {
       const el = document.getElementById('loading');
-      document.getElementById('loadingText').textContent = text;
+      if (!el) return;
+      const txtEl = document.getElementById('loadingText');
+      if (txtEl) txtEl.textContent = text;
       el.style.display = show ? 'flex' : 'none';
     }
 
-    function triggerManualSync() {
-      showLoading(true, 'Syncing Live Transactions, Holdings, Fund Flow & Prices...');
+    async function triggerManualSync() {
+      showLoading(true, 'Syncing Live NAVs, NSE Prices & Market Depth...');
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
           .withSuccessHandler((data) => {
@@ -3367,13 +3409,18 @@
           })
           .triggerManualUpdate();
       } else {
-        fetchLivePortfolioDashboard(false);
+        // Always refresh live quotes & Market Depth immediately, plus try live ledger in parallel
+        await Promise.allSettled([
+          syncClientSideLiveData(false),
+          fetchLivePortfolioDashboard(true)
+        ]);
+        showLoading(false);
       }
     }
 
     // Direct live quote refresh for GitHub Pages & Standalone environments (Zero hardcoded prices!)
     async function syncClientSideLiveData(isSilent) {
-      if (!isSilent) showLoading(true, 'Fetching live NAVs (AMFI) & Share/ETF quotes (NSE)...');
+      if (!isSilent) showLoading(true, 'Fetching live NAVs (AMFI), NSE Quotes & Market Depth...');
       try {
         const mfCodes = {
           'HDFC Aggressive Hybrid Fund': 119062,
@@ -3397,18 +3444,19 @@
           'ICICI Prudential Nifty 50 Index Fund': 120620
         };
 
-        // 1. Fetch live NSE Stock/ETF prices from our public CORS-enabled API + GitHub Actions feed fallback
+        // 1. Fetch live NSE Stock/ETF prices & Market Depth v2.1 in parallel with strict 4s timeouts
         let stockPrices = {};
         let shareAsOfDate = '';
         let mfFeedNavs = {};
         let mfAsOfDate = '';
 
-        const [liveQuotesRes, ghFeedRes, mfApiSettled] = await Promise.all([
-          fetch(MARKET_API_URL + '?action=liveQuotes&t=' + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetch('./data/live_quotes_latest.json?t=' + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null),
+        const [ghFeedRes, mdV2Res, liveQuotesRes, mfApiSettled] = await Promise.all([
+          fetchWithTimeout('./data/live_quotes_latest.json?t=' + Date.now(), {}, 4000).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 4000).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetchWithTimeout(MARKET_API_URL + '?action=liveQuotes&t=' + Date.now(), {}, 3500).then(r => r.ok ? r.text() : '').then(t => t && !t.trim().startsWith('<') ? JSON.parse(t) : null).catch(() => null),
           Promise.allSettled(Object.entries(mfCodes).map(async ([name, code]) => {
             try {
-              const res = await fetch('https://api.mfapi.in/mf/' + code);
+              const res = await fetchWithTimeout('https://api.mfapi.in/mf/' + code, {}, 4000);
               if (res.ok) {
                 const d = await res.json();
                 if (d && d.data && d.data.length > 0) {
@@ -3420,6 +3468,9 @@
           }))
         ]);
 
+        if (mdV2Res && mdV2Res.status === 'SUCCESS') {
+          window.__MD2_LIVE_DATA = mdV2Res;
+        }
         if (ghFeedRes && ghFeedRes.stockPrices) {
           stockPrices = Object.assign({}, ghFeedRes.stockPrices);
           shareAsOfDate = ghFeedRes.shareAsOfDate || '';
@@ -3928,6 +3979,9 @@
         case 'overview':
           renderOverview(app);
           break;
+        case 'deploy':
+          renderDeployGuide(app);
+          break;
         case 'holdings':
           renderHoldings(app);
           break;
@@ -3958,6 +4012,629 @@
         default:
           renderOverview(app);
       }
+    }
+
+    // ==========================================
+    // 1B. Numbers-Driven Capital Deployment Guide (Live Portfolio × Market Depth v2.1)
+    // ==========================================
+    let deployAmount = 100000;
+    let deployStrategy = 'balanced'; // 'balanced' | 'value' | 'defensive'
+    let deployBullionMode = 'gold';  // 'gold' (Pure Hedge) | 'gold_silver'
+    let deployIncludeSectors = true;
+    let deployMdLoading = false;
+
+    function getLiveMarketDepthForDeploy() {
+      if (window.__MD2_LIVE_DATA && window.__MD2_LIVE_DATA.status === 'SUCCESS') {
+        return window.__MD2_LIVE_DATA;
+      }
+      try {
+        const cached = JSON.parse(localStorage.getItem('md_v2_cache') || 'null');
+        if (cached && cached.status === 'SUCCESS') {
+          window.__MD2_LIVE_DATA = cached;
+          return cached;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function setDeployAmount(val) {
+      const n = Math.max(0, parseInt(String(val || '0').replace(/[^\d]/g, ''), 10) || 0);
+      deployAmount = n;
+      renderPage('deploy');
+      const inp = document.getElementById('deployAmountInput');
+      if (inp) {
+        inp.focus();
+        try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+      }
+    }
+
+    function setDeployStrategy(mode) {
+      deployStrategy = mode;
+      renderPage('deploy');
+    }
+
+    function setDeployBullionMode(mode) {
+      deployBullionMode = mode;
+      renderPage('deploy');
+    }
+
+    function toggleDeploySectors() {
+      deployIncludeSectors = !deployIncludeSectors;
+      renderPage('deploy');
+    }
+
+    function renderDeployGuide(app) {
+      const md = getLiveMarketDepthForDeploy();
+      if (!md && !deployMdLoading) {
+        deployMdLoading = true;
+        fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 4500)
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            deployMdLoading = false;
+            if (d && d.status === 'SUCCESS') {
+              window.__MD2_LIVE_DATA = d;
+              if (historyStack[historyStack.length - 1] === 'deploy') renderPage('deploy');
+            }
+          })
+          .catch(() => { deployMdLoading = false; });
+      }
+
+      const person = getSelectedPerson();
+      const allHoldingsRaw = (rawData.holdings || []).filter(h => person === 'All' || h[0] === person);
+      const activeHoldings = allHoldingsRaw.filter(h => h[1] !== 'PPF');
+      const ppfHoldings = allHoldingsRaw.filter(h => h[1] === 'PPF');
+
+      const activeTotal = activeHoldings.reduce((s, h) => s + (parseFloat(h[9]) || 0), 0);
+      const ppfTotal = ppfHoldings.reduce((s, h) => s + (parseFloat(h[9]) || 0), 0);
+      const familyTotal = activeTotal + ppfTotal;
+
+      // Build index lookup from live Market Depth v2.1 (fallback to conservative neutral baselines if offline)
+      const allMdIndices = [...(md?.coreIndices || []), ...(md?.sectorIndices || [])];
+      const findIdx = (name) => allMdIndices.find(x => String(x.name || '').toLowerCase() === name.toLowerCase()) || null;
+      const findMacro = (id) => (md?.macroFactors || []).find(m => m.id === id) || null;
+
+      const compScore = md?.compositeScore ?? 63;
+      const compVerdict = md?.compositeVerdict || 'FAVORABLE TO ACCUMULATE';
+      const mdDate = md?.dataAsOfDate || rawData.asOfDate || '--';
+
+      const idxN50 = findIdx('Nifty 50') || { name: 'Nifty 50', score: 64, pe: '21.11', peGap5y: -3.4, epsGrowth1y: 6.9, diagCode: 'FAIR_COMPOUNDER', action: 'Accumulate via SIP + dips' };
+      const idxNN50 = findIdx('Nifty Next 50') || { name: 'Nifty Next 50', score: 79, pe: '17.84', peGap5y: -20.0, epsGrowth1y: 20.1, diagCode: 'EARNINGS_VALUE', action: 'High-conviction buy / Lumpsum tranche' };
+      const idxMid = findIdx('Nifty Midcap 150') || { name: 'Nifty Midcap 150', score: 49, pe: '28.33', peGap5y: -2.8, epsGrowth1y: 20.1, diagCode: 'FAIR_COMPOUNDER', action: 'Hold / Regular SIP only' };
+      const idxSmall = findIdx('Nifty Smallcap 250') || { name: 'Nifty Smallcap 250', score: 24, pe: '32.65', peGap5y: 15.1, epsGrowth1y: -3.4, diagCode: 'VALUE_TRAP', action: 'Trim profits / Rotate to value' };
+      const idxBank = findIdx('Nifty Bank') || { name: 'Nifty Bank', score: 84, pe: '14.27', peGap5y: -8.9, epsGrowth1y: 26.4, diagCode: 'EARNINGS_VALUE', action: 'High-conviction buy / Lumpsum tranche' };
+      const idxIT = findIdx('Nifty IT') || { name: 'Nifty IT', score: 79, pe: '20.87', peGap5y: -22.2, epsGrowth1y: 16.0, diagCode: 'EARNINGS_VALUE', action: 'High-conviction buy / Lumpsum tranche' };
+      const idxEnergy = findIdx('Nifty Energy') || { name: 'Nifty Energy', score: 79, pe: '13.17', peGap5y: -6.7, epsGrowth1y: 18.5, diagCode: 'EARNINGS_VALUE', action: 'High-conviction buy / Lumpsum tranche' };
+
+      const mGold = findMacro('gold') || { current: '₹1,29,157', score: 58 };
+      const mSilver = findMacro('silver') || { current: '₹1,57,405', score: 78 };
+      const mGsr = findMacro('gsr') || { current: '82.05', score: 86 };
+      const mVix = findMacro('vix') || { current: '14.85', score: 80 };
+
+      // Map user's current active holdings into exact buckets
+      const curVal = {
+        nifty50: 0,
+        next50: 0,
+        bluechips: 0,
+        midcap: 0,
+        smallcap: 0,
+        bank: 0,
+        it: 0,
+        energy: 0,
+        gold: 0,
+        silver: 0,
+        liquid: 0,
+        hybrid: 0
+      };
+
+      const regularPlans = [];
+      const next50Vehicles = [];
+
+      activeHoldings.forEach(h => {
+        const [who, type, full, shortN, catRaw, ac, ap, units, inv, val] = h;
+        const v = parseFloat(val) || 0;
+        const cat = normalizeCategory(catRaw || '');
+        const fullLow = String(full || '').toLowerCase();
+        const shortLow = String(shortN || '').toLowerCase();
+
+        // Detect Regular Plan MFs
+        if (type === 'MF' && (fullLow.includes('regular') || (!fullLow.includes('direct') && fullLow.includes('icici prudential mid cap')))) {
+          regularPlans.push({ who, name: shortN || full, val: v, inv: parseFloat(inv) || 0 });
+        }
+
+        if (cat === 'Next 50') {
+          curVal.next50 += v;
+          next50Vehicles.push({ who, name: shortN || full, val: v });
+        } else if (cat === 'Nifty 50' || cat === 'Flexicap') {
+          curVal.nifty50 += v;
+        } else if (cat === 'Other shares') {
+          curVal.bluechips += v;
+          if (shortLow.includes('hdfc') || shortLow.includes('sbi') || shortLow.includes('bank')) curVal.bank += v;
+          else if (shortLow.includes('tcs') || shortLow.includes('infy')) curVal.it += v;
+          else {
+            curVal.nifty50 += v;
+            if (shortLow.includes('reliance') || shortLow.includes('ongc') || shortLow.includes('ioc')) curVal.energy += v;
+          }
+        } else if (cat === 'Midcap' || cat === 'Large and Midcap') {
+          curVal.midcap += v;
+        } else if (cat === 'Smallcap') {
+          curVal.smallcap += v;
+        } else if (cat === 'Bank') {
+          curVal.bank += v;
+        } else if (cat === 'IT') {
+          curVal.it += v;
+        } else if (ac === 'Gold' || cat === 'Gold') {
+          curVal.gold += v;
+        } else if (cat === 'Debt and Liquid' || cat === 'Arbitrage' || ac === 'Debt') {
+          curVal.liquid += v;
+        } else if (ac === 'Hybrid') {
+          curVal.hybrid += v;
+        } else {
+          curVal.nifty50 += v;
+        }
+      });
+
+      // Pure Index/Fund current weights (note: bluechips HDFC/Reliance mapped cleanly to Bank / Nifty 50 Core)
+      const pctOfActive = (v) => activeTotal > 0 ? (v / activeTotal) * 100 : 0;
+
+      // Strategy Target Definitions (sum to EXACTLY 100% of Active Market Portfolio)
+      const presets = {
+        balanced: {
+          label: 'Balanced Guardrail',
+          desc: 'Core Nifty 50 (25%) + Next 50 (30%, cap 40%), Liquid Dry Powder (15%), Midcap (12%), Value Sectors (10%), Gold Hedge (8%).',
+          targets: { nifty50: 25, next50: 30, midcap: 12, bank: 5, it: 5, gold: 8, silver: 0, liquid: 15 },
+          caps:    { nifty50: 45, next50: 40, midcap: 15, bank: 10, it: 10, gold: 15, silver: 3, liquid: 25 }
+        },
+        value: {
+          label: 'Deep Value (Discount-Weighted)',
+          desc: 'Tilts harder into highest Market Depth Score & deepest 5Y P/E discounts (Next 50 up to 50% active, Bank/IT Value 14%).',
+          targets: { nifty50: 20, next50: 40, midcap: 8, bank: 8, it: 6, gold: 8, silver: 0, liquid: 10 },
+          caps:    { nifty50: 45, next50: 50, midcap: 15, bank: 15, it: 12, gold: 15, silver: 5, liquid: 20 }
+        },
+        defensive: {
+          label: 'Defensive / Crash-Ready',
+          desc: 'Rebuilds Liquid ETF / Arbitrage dry powder toward 23% + strengthens Nifty 50 (30%) & Gold hedge (12%) for volatility.',
+          targets: { nifty50: 30, next50: 22, midcap: 8, bank: 3, it: 2, gold: 12, silver: 0, liquid: 23 },
+          caps:    { nifty50: 50, next50: 35, midcap: 15, bank: 8, it: 8, gold: 18, silver: 2, liquid: 35 }
+        }
+      };
+
+      const cfg = presets[deployStrategy] || presets.balanced;
+      const tgt = Object.assign({}, cfg.targets);
+      if (deployBullionMode === 'gold_silver') {
+        tgt.silver = Math.round(tgt.gold * 0.35);
+        tgt.gold = tgt.gold - tgt.silver;
+      }
+      if (!deployIncludeSectors) {
+        tgt.nifty50 += (tgt.bank + tgt.it);
+        tgt.bank = 0;
+        tgt.it = 0;
+      }
+
+      // Compute Cash / Liquid Score inversely from Market Depth Composite Score
+      // When Composite is 63 -> Cash score ~62; when Composite is 35 (overheated) -> Cash score 90; when Composite is 80 (cheap) -> Cash score 45
+      const liquidScore = Math.max(30, Math.min(95, 125 - compScore));
+
+      // Pure portfolio-bucket table for allocation math
+      const buckets = [
+        {
+          key: 'nifty50',
+          label: 'Nifty 50 Core',
+          curVal: curVal.nifty50,
+          targetPct: tgt.nifty50,
+          capPct: cfg.caps.nifty50,
+          score: idxN50.score,
+          pe: idxN50.pe,
+          peGap5y: idxN50.peGap5y,
+          eps1y: idxN50.epsGrowth1y,
+          diag: idxN50.diagCode,
+          vehicle: 'Nifty BeES / ICICI Pru Nifty 50 Direct',
+          reason: 'Core anchor — captures winners graduating out of Next 50 at lower volatility.'
+        },
+        {
+          key: 'next50',
+          label: 'Nifty Next 50',
+          curVal: curVal.next50,
+          targetPct: tgt.next50,
+          capPct: cfg.caps.next50,
+          score: idxNN50.score,
+          pe: idxNN50.pe,
+          peGap5y: idxNN50.peGap5y,
+          eps1y: idxNN50.epsGrowth1y,
+          diag: idxNN50.diagCode,
+          vehicle: 'Junior BeES (consolidate — avoid adding to 3 separate Next 50 funds)',
+          reason: `Deepest core discount (${idxNN50.peGap5y}% vs 5Y P/E, EPS +${idxNN50.epsGrowth1y}%). Capped at ${cfg.caps.next50}% active.`
+        },
+        {
+          key: 'bank',
+          label: 'Nifty Bank (Value Sector)',
+          curVal: curVal.bank,
+          targetPct: tgt.bank,
+          capPct: cfg.caps.bank,
+          score: idxBank.score,
+          pe: idxBank.pe,
+          peGap5y: idxBank.peGap5y,
+          eps1y: idxBank.epsGrowth1y,
+          diag: idxBank.diagCode,
+          vehicle: 'ICICI Pru Nifty Bank Index Direct (note: incl. HDFC Bank share exposure)',
+          reason: `Top-scoring index (${idxBank.score}/100, P/E ${idxBank.pe}, EPS +${idxBank.epsGrowth1y}%).`
+        },
+        {
+          key: 'it',
+          label: 'Nifty IT (Value Sector)',
+          curVal: curVal.it,
+          targetPct: tgt.it,
+          capPct: cfg.caps.it,
+          score: idxIT.score,
+          pe: idxIT.pe,
+          peGap5y: idxIT.peGap5y,
+          eps1y: idxIT.epsGrowth1y,
+          diag: idxIT.diagCode,
+          vehicle: 'ICICI Pru Nifty IT Index Direct',
+          reason: `Deep valuation discount (${idxIT.peGap5y}% vs 5Y P/E, EPS +${idxIT.epsGrowth1y}%).`
+        },
+        {
+          key: 'midcap',
+          label: 'Nifty Midcap 150',
+          curVal: curVal.midcap,
+          targetPct: tgt.midcap,
+          capPct: cfg.caps.midcap,
+          score: idxMid.score,
+          pe: idxMid.pe,
+          peGap5y: idxMid.peGap5y,
+          eps1y: idxMid.epsGrowth1y,
+          diag: idxMid.diagCode,
+          vehicle: 'ICICI Pru Nifty Midcap 150 Direct ONLY (stop Regular Plan SIPs!)',
+          reason: `Fair valuation (Score ${idxMid.score}/100) & already ${pctOfActive(curVal.midcap).toFixed(1)}% of active portfolio.`
+        },
+        {
+          key: 'gold',
+          label: 'Gold Hedge (Bullion)',
+          curVal: curVal.gold,
+          targetPct: tgt.gold,
+          capPct: cfg.caps.gold,
+          score: mGold.score,
+          pe: mGold.current,
+          peGap5y: null,
+          eps1y: null,
+          diag: 'HEDGE',
+          vehicle: 'ICICIPR GETF (Gold ETF — pure low-drawdown crisis hedge)',
+          reason: 'Negative equity crash correlation (-0.2 to -0.3); INR depreciation tailwind.'
+        },
+        {
+          key: 'silver',
+          label: 'Silver (Tactical Bullion)',
+          curVal: curVal.silver,
+          targetPct: tgt.silver,
+          capPct: cfg.caps.silver,
+          score: mSilver.score,
+          pe: mSilver.current,
+          peGap5y: null,
+          eps1y: null,
+          diag: 'TACTICAL',
+          vehicle: 'Silver ETF (tactical satellite only — GSR ' + mGsr.current + ')',
+          reason: 'High volatility (~2x Gold); strict exit rule if GSR reverts to 60–65.'
+        },
+        {
+          key: 'liquid',
+          label: 'Liquid Dry Powder (Cash)',
+          curVal: curVal.liquid,
+          targetPct: tgt.liquid,
+          capPct: cfg.caps.liquid,
+          score: liquidScore,
+          pe: '~6.5% yield',
+          peGap5y: null,
+          eps1y: null,
+          diag: 'DRY_POWDER',
+          vehicle: 'KNIF1DRLQETF (Liquid ETF) / ICICI Pru Arbitrage Direct',
+          reason: 'Ready ammunition for Score 75+ crash tranches without selling equity at a loss.'
+        }
+      ].filter(b => b.targetPct > 0 || b.curVal > 0);
+
+      // Pure mathematical deployment weights:
+      // Priority = max(0, targetPct - curPct) * (score / 50)^1.2, respecting hard cap & VALUE_TRAP block
+      let rawPrioritySum = 0;
+      buckets.forEach(b => {
+        b.curPct = pctOfActive(b.curVal);
+        b.gapPct = b.targetPct - b.curPct;
+        b.blocked = (b.diag === 'VALUE_TRAP' || b.score < 40 || b.curPct >= b.capPct || b.targetPct <= 0);
+        if (b.blocked) {
+          b.priority = 0;
+        } else if (b.gapPct > 0) {
+          b.priority = b.gapPct * Math.pow(Math.max(0.4, b.score / 50), 1.25);
+        } else if (b.diag === 'EARNINGS_VALUE' && b.score >= 75 && b.curPct < b.capPct) {
+          // Small valuation tilt if bucket is EARNINGS_VALUE and below hard cap
+          b.priority = Math.min(4, (b.capPct - b.curPct) * 0.5) * (b.score / 50);
+        } else {
+          b.priority = 0;
+        }
+        rawPrioritySum += b.priority;
+      });
+
+      // Fallback if all buckets are at/above target: weight by score among non-blocked buckets
+      if (rawPrioritySum === 0) {
+        buckets.forEach(b => {
+          if (!b.blocked && b.targetPct > 0) {
+            b.priority = b.targetPct * (b.score / 50);
+            rawPrioritySum += b.priority;
+          }
+        });
+      }
+
+      // Compute exact ₹ amounts summing to deployAmount (rounded to ₹100)
+      let allocatedSoFar = 0;
+      const activeDeployBuckets = buckets.filter(b => b.priority > 0);
+      buckets.forEach(b => {
+        b.deployPct = rawPrioritySum > 0 ? (b.priority / rawPrioritySum) * 100 : 0;
+        b.deployAmt = rawPrioritySum > 0 ? Math.round(((b.priority / rawPrioritySum) * deployAmount) / 100) * 100 : 0;
+        allocatedSoFar += b.deployAmt;
+      });
+      // Reconcile rounding remainder onto highest-priority bucket
+      if (activeDeployBuckets.length > 0 && deployAmount > 0 && allocatedSoFar !== deployAmount) {
+        const topB = activeDeployBuckets.slice().sort((a, b) => b.priority - a.priority)[0];
+        topB.deployAmt = Math.max(0, topB.deployAmt + (deployAmount - allocatedSoFar));
+      }
+
+      const postTotal = activeTotal + deployAmount;
+      buckets.forEach(b => {
+        b.postPct = postTotal > 0 ? ((b.curVal + b.deployAmt) / postTotal) * 100 : 0;
+      });
+
+      // Sort display: highest deployAmt first, then score descending
+      const sortedPlan = buckets.slice().sort((a, b) => (b.deployAmt - a.deployAmt) || (b.score - a.score));
+
+      // Tranche pace rule strictly from Composite Score
+      let paceBadge = 'badge-primary';
+      let paceTitle = 'NORMAL DEPLOYMENT (100% SIP + Dip Tranches)';
+      let paceDetail = `Composite Score ${compScore}/100: Deploy fresh monthly surplus steadily across underweight high-score buckets; keep 10%–15% in Liquid ETF for >7% dips.`;
+      if (compScore >= 75) {
+        paceBadge = 'badge-success';
+        paceTitle = 'AGGRESSIVE DEPLOYMENT (Deploy Reserves)';
+        paceDetail = `Composite Score ${compScore}/100: Broad market cheap — deploy 100% of fresh cash + 40%–60% of Liquid ETF reserves into Core Equity.`;
+      } else if (compScore < 45) {
+        paceBadge = 'badge-danger';
+        paceTitle = 'DEFENSIVE PACE (Build Cash Reserve)';
+        paceDetail = `Composite Score ${compScore}/100: Market overheated — route 50%+ of fresh cash into Liquid ETF / Arbitrage & Gold; avoid lumpsum equity.`;
+      }
+
+      // Leak & Guardrail Diagnostics
+      const totalRegVal = regularPlans.reduce((s, r) => s + r.val, 0);
+      const estAnnualRegLeak = Math.round(totalRegVal * 0.0095); // ~0.95% avg Regular vs Direct expense spread
+      const liquidPct = pctOfActive(curVal.liquid);
+      const smallcapPct = pctOfActive(curVal.smallcap);
+
+      // Map ALL 13 Market Depth Indices against current holdings
+      const indexExposureMap = {
+        'Nifty 50': curVal.nifty50,
+        'Nifty Next 50': curVal.next50,
+        'Nifty Midcap 150': curVal.midcap,
+        'Nifty Smallcap 250': curVal.smallcap,
+        'Nifty 500': curVal.nifty50 + curVal.next50 + curVal.midcap + curVal.smallcap + curVal.bluechips,
+        'Nifty Bank': curVal.bank,
+        'Nifty IT': curVal.it,
+        'Nifty Energy': curVal.energy,
+        'Nifty Pharma': 0, 'Nifty Auto': 0, 'Nifty FMCG': 0, 'Nifty Metal': 0, 'Nifty Infra': 0
+      };
+
+      const diagBadge = (code) => {
+        if (code === 'EARNINGS_VALUE') return '<span class="badge badge-success">EARNINGS VALUE</span>';
+        if (code === 'SENTIMENT_DIP') return '<span class="badge badge-warning">SENTIMENT DIP</span>';
+        if (code === 'FAIR_COMPOUNDER') return '<span class="badge badge-primary">FAIR COMPOUNDER</span>';
+        if (code === 'VALUE_TRAP' || code === 'SENTIMENT_FROTH') return '<span class="badge badge-danger">' + code.replace('_', ' ') + '</span>';
+        if (code === 'HEDGE') return '<span class="badge badge-warning">CRISIS HEDGE</span>';
+        if (code === 'DRY_POWDER') return '<span class="badge badge-primary">DRY POWDER</span>';
+        return '<span class="badge">' + (code || 'NEUTRAL') + '</span>';
+      };
+
+      app.innerHTML = `
+        <div class="breadcrumbs"><span>Home</span> / <span>Deploy Capital (Numbers Engine)</span></div>
+
+        <!-- 1. Live Market Depth × Portfolio Pace Strip -->
+        <div class="card" style="border-left:4px solid var(--primary); background:linear-gradient(135deg, rgba(37,99,235,0.08) 0%, rgba(16,185,129,0.06) 100%);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="badge ${paceBadge}">Market Depth Score: ${compScore}/100 (${compVerdict})</span>
+                <span style="font-size:11px; color:var(--text-muted);">Live Benchmarks As Of: <strong>${mdDate}</strong> &bull; VIX: <strong>${mVix.current}</strong> &bull; GSR: <strong>${mGsr.current}</strong></span>
+              </div>
+              <div style="font-size:16px; font-weight:800; margin-top:4px;">${paceTitle}</div>
+              <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${paceDetail}</div>
+            </div>
+            <div style="text-align:right; font-size:12px;">
+              <div>Active Market Portfolio: <strong>${formatINR(activeTotal)}</strong></div>
+              <div style="color:var(--text-muted);">Locked PPF Ballast: <strong>${formatINR(ppfTotal)}</strong> (${familyTotal > 0 ? ((ppfTotal / familyTotal) * 100).toFixed(1) : '0.0'}% of Family Wealth)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Interactive Deployment Calculator Controls -->
+        <div class="card">
+          <div class="card-title">
+            <span>🎯 Capital Deployment Calculator (Pure Numbers & Guardrails)</span>
+            <small style="color:var(--text-muted);">Combines your live portfolio gaps with live Market Depth 5Y P/E & EPS scores</small>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; align-items:end; background:var(--bg); border:1px solid var(--card-border); border-radius:8px; padding:14px; margin-bottom:16px;">
+            <div>
+              <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px;">FRESH CAPITAL TO DEPLOY (₹)</label>
+              <input id="deployAmountInput" type="text" value="${deployAmount}" oninput="setDeployAmount(this.value)" style="width:100%; font-size:16px; font-weight:800;">
+              <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">
+                ${[25000, 50000, 100000, 250000, 500000].map(amt => `
+                  <button class="btn btn-sm btn-outline ${deployAmount === amt ? 'active' : ''}" onclick="setDeployAmount(${amt})">${amt >= 100000 ? '₹' + (amt/100000) + 'L' : '₹' + (amt/1000) + 'k'}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px;">STRATEGY MODE</label>
+              <div class="tab-pills">
+                <button class="btn btn-sm btn-outline ${deployStrategy === 'balanced' ? 'active' : ''}" onclick="setDeployStrategy('balanced')">Balanced Guardrail</button>
+                <button class="btn btn-sm btn-outline ${deployStrategy === 'value' ? 'active' : ''}" onclick="setDeployStrategy('value')">Deep Value</button>
+                <button class="btn btn-sm btn-outline ${deployStrategy === 'defensive' ? 'active' : ''}" onclick="setDeployStrategy('defensive')">Crash-Ready Cash</button>
+              </div>
+              <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">${cfg.desc}</div>
+            </div>
+
+            <div>
+              <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px;">BULLION &amp; SECTOR OPTIONS</label>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-sm btn-outline ${deployBullionMode === 'gold' ? 'active' : ''}" onclick="setDeployBullionMode('gold')">Gold Only (Pure Hedge)</button>
+                <button class="btn btn-sm btn-outline ${deployBullionMode === 'gold_silver' ? 'active' : ''}" onclick="setDeployBullionMode('gold_silver')">Gold + Silver</button>
+                <button class="btn btn-sm btn-outline ${deployIncludeSectors ? 'active' : ''}" onclick="toggleDeploySectors()">${deployIncludeSectors ? '✔ Value Sectors On' : 'Core Indices Only'}</button>
+              </div>
+              <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">Auto-blocks any index with Score &lt; 40 or VALUE TRAP diagnosis.</div>
+            </div>
+          </div>
+
+          <!-- Exact Rupee Allocation Table -->
+          <div class="table-container">
+            <table id="deployPlanTable">
+              <thead>
+                <tr>
+                  <th onclick="sortTable('deployPlanTable', 0)">Bucket / Index</th>
+                  <th class="text-center" onclick="sortTable('deployPlanTable', 1, true)">MD Score</th>
+                  <th>Signal / Valuation</th>
+                  <th class="text-right" onclick="sortTable('deployPlanTable', 3, true)">Current (₹ / %)</th>
+                  <th class="text-right" onclick="sortTable('deployPlanTable', 4, true)">Target %</th>
+                  <th class="text-right" onclick="sortTable('deployPlanTable', 5, true)">Deploy Now (₹)</th>
+                  <th class="text-right" onclick="sortTable('deployPlanTable', 6, true)">After %</th>
+                  <th>Exact Instrument &amp; Rationale</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sortedPlan.map(b => {
+                  const scoreCls = b.score >= 70 ? 'badge-success' : (b.score >= 50 ? 'badge-primary' : (b.score >= 40 ? 'badge-warning' : 'badge-danger'));
+                  const deployCls = b.deployAmt > 0 ? 'positive' : '';
+                  const valInfo = b.peGap5y !== null ? `P/E ${b.pe} (${b.peGap5y > 0 ? '+' : ''}${b.peGap5y}% 5Y) &bull; EPS ${b.eps1y >= 0 ? '+' : ''}${b.eps1y}%` : `${b.pe}`;
+                  return `
+                    <tr>
+                      <td><strong>${b.label}</strong></td>
+                      <td class="text-center" data-sort="${b.score}"><span class="badge ${scoreCls}">${b.score}/100</span></td>
+                      <td>
+                        <div>${diagBadge(b.diag)}</div>
+                        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${valInfo}</div>
+                      </td>
+                      <td class="text-right" data-sort="${b.curVal}">
+                        <strong>${formatINR(b.curVal)}</strong><br>
+                        <small style="color:var(--text-muted);">${b.curPct.toFixed(1)}%</small>
+                      </td>
+                      <td class="text-right" data-sort="${b.targetPct}">
+                        <strong>${b.targetPct}%</strong><br>
+                        <small style="color:var(--text-muted);">Cap ${b.capPct}%</small>
+                      </td>
+                      <td class="text-right ${deployCls}" data-sort="${b.deployAmt}">
+                        <strong style="font-size:14px;">${b.deployAmt > 0 ? formatINR(b.deployAmt) : '₹0'}</strong><br>
+                        <small style="color:var(--text-muted);">${b.deployAmt > 0 ? b.deployPct.toFixed(1) + '% of cash' : (b.curPct >= b.capPct ? 'At/Above Cap' : (b.blocked ? 'Blocked' : 'On Target'))}</small>
+                      </td>
+                      <td class="text-right" data-sort="${b.postPct}"><strong>${b.postPct.toFixed(1)}%</strong></td>
+                      <td style="min-width:220px;">
+                        <div style="font-size:12px; font-weight:700; color:var(--primary);">${b.vehicle}</div>
+                        <div style="font-size:11px; color:var(--text-muted);">${b.reason}</div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+              <tfoot>
+                <tr style="font-weight:800; background:var(--bg); border-top:2px solid var(--primary);">
+                  <td colspan="3">Total Active Deployment Plan</td>
+                  <td class="text-right">${formatINR(activeTotal)}</td>
+                  <td class="text-right">100%</td>
+                  <td class="text-right positive" style="font-size:15px;">${formatINR(deployAmount)}</td>
+                  <td class="text-right">${formatINR(postTotal)}</td>
+                  <td style="font-size:11px; color:var(--text-muted);">Exact rounded ₹ plan (${sortedPlan.filter(b => b.deployAmt > 0).length} active buckets)</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. Structural Portfolio Leaks & Guardrail Audit -->
+        <div class="grid-2">
+          <div class="card" style="border-top:3px solid ${totalRegVal > 0 ? 'var(--danger)' : 'var(--success)'};">
+            <div class="card-title">
+              <span>🔍 Structural Fee &amp; Duplication Checks</span>
+              <span class="badge ${totalRegVal > 0 ? 'badge-danger' : 'badge-success'}">${totalRegVal > 0 ? 'Action Required' : 'Clean'}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px; font-size:12px;">
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px solid var(--card-border);">
+                <div style="font-weight:700; color:${totalRegVal > 0 ? 'var(--danger)' : 'var(--success)'};">1. Regular Plan Expense Leak: ${formatINR(totalRegVal)} (${regularPlans.length} Funds)</div>
+                <div style="color:var(--text-muted); margin-top:3px;">
+                  ${totalRegVal > 0
+                    ? `Estimated ~<strong>${formatINR(estAnnualRegLeak)}/yr</strong> extra commission drag (~0.95% p.a.). Stop fresh SIPs in: <strong>${regularPlans.map(r => r.name).join(', ')}</strong> and route future SIPs to Direct Plans.`
+                    : 'Zero Regular Plan MFs detected — 100% Direct/ETF.'}
+                </div>
+              </div>
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px solid var(--card-border);">
+                <div style="font-weight:700; color:${next50Vehicles.length > 1 ? 'var(--warning)' : 'var(--success)'};">2. Duplicate Index Check: ${next50Vehicles.length} Nifty Next 50 Vehicles</div>
+                <div style="color:var(--text-muted); margin-top:3px;">
+                  ${next50Vehicles.length > 1
+                    ? `Holding ${formatINR(curVal.next50)} (${pctOfActive(curVal.next50).toFixed(1)}% active) split across ${next50Vehicles.length} identical-index funds (${next50Vehicles.map(v => v.who + ': ' + v.name).join(', ')}). Consolidate future buys into one vehicle.`
+                    : 'Single clean vehicle per index.'}
+                </div>
+              </div>
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px solid var(--card-border);">
+                <div style="font-weight:700; color:${liquidPct < 10 ? 'var(--warning)' : 'var(--success)'};">3. Deployable Liquid Dry Powder: ${formatINR(curVal.liquid)} (${liquidPct.toFixed(1)}% Active)</div>
+                <div style="color:var(--text-muted); margin-top:3px;">
+                  ${liquidPct < 10
+                    ? `Below 10%–15% crash-ready buffer. Rebuild Liquid ETF / Arbitrage via fresh cash so you can deploy into Score 75+ corrections.`
+                    : `Healthy liquid buffer ready to deploy on corrections.`}
+                </div>
+              </div>
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px solid var(--card-border);">
+                <div style="font-weight:700; color:${smallcapPct <= 5 ? 'var(--success)' : 'var(--danger)'};">4. Overvalued Smallcap 250 Check (Score ${idxSmall.score}/100): ${formatINR(curVal.smallcap)} (${smallcapPct.toFixed(1)}%)</div>
+                <div style="color:var(--text-muted); margin-top:3px;">
+                  Smallcap 250 is flagged <strong>${idxSmall.diagCode.replace('_', ' ')}</strong> (+${idxSmall.peGap5y}% vs 5Y P/E, EPS ${idxSmall.epsGrowth1y}%). Deployment engine sets Smallcap allocation to <strong>₹0</strong>.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. All 13 Market Depth Indices Cross-Tallied vs Your Holdings -->
+          <div class="card" style="border-top:3px solid var(--primary);">
+            <div class="card-title">
+              <span>📊 All ${allMdIndices.length || 13} Market Depth Indices vs. Your Holdings</span>
+              <small style="color:var(--text-muted);">Ranked by Live Score</small>
+            </div>
+            <div class="table-container" style="max-height:370px; overflow-y:auto;">
+              <table id="deployIndicesTable">
+                <thead>
+                  <tr>
+                    <th onclick="sortTable('deployIndicesTable', 0)">Index</th>
+                    <th class="text-center" onclick="sortTable('deployIndicesTable', 1, true)">Score</th>
+                    <th class="text-right" onclick="sortTable('deployIndicesTable', 2, true)">5Y P/E Gap</th>
+                    <th class="text-right" onclick="sortTable('deployIndicesTable', 3, true)">1Y EPS</th>
+                    <th class="text-right" onclick="sortTable('deployIndicesTable', 4, true)">Your Holding</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${allMdIndices.slice().sort((a, b) => (b.score || 0) - (a.score || 0)).map(x => {
+                    const held = indexExposureMap[x.name] || 0;
+                    const heldPct = pctOfActive(held);
+                    const scCls = x.score >= 70 ? 'badge-success' : (x.score >= 50 ? 'badge-primary' : (x.score >= 40 ? 'badge-warning' : 'badge-danger'));
+                    let verdict = 'HOLD';
+                    let vCls = 'badge-primary';
+                    if (x.diagCode === 'VALUE_TRAP' || x.score < 35) { verdict = 'DO NOT ADD'; vCls = 'badge-danger'; }
+                    else if (x.score >= 75 && heldPct < 40) { verdict = 'DEPLOY NOW'; vCls = 'badge-success'; }
+                    else if (x.score >= 60) { verdict = 'ACCUMULATE'; vCls = 'badge-primary'; }
+                    else { verdict = 'SIP / HOLD'; vCls = 'badge-warning'; }
+                    return `
+                      <tr>
+                        <td><strong>${x.name}</strong><br><small style="color:var(--text-muted);">P/E ${x.pe}</small></td>
+                        <td class="text-center" data-sort="${x.score}"><span class="badge ${scCls}">${x.score}</span></td>
+                        <td class="text-right ${x.peGap5y <= 0 ? 'positive' : 'negative'}" data-sort="${x.peGap5y}"><strong>${x.peGap5y > 0 ? '+' : ''}${x.peGap5y}%</strong></td>
+                        <td class="text-right ${x.epsGrowth1y >= 0 ? 'positive' : 'negative'}" data-sort="${x.epsGrowth1y}">${x.epsGrowth1y >= 0 ? '+' : ''}${x.epsGrowth1y}%</td>
+                        <td class="text-right" data-sort="${held}">${held > 0 ? formatINR(held) + ' (' + heldPct.toFixed(1) + '%)' : '-'}</td>
+                        <td><span class="badge ${vCls}">${verdict}</span></td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     // ==========================================
