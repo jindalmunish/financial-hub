@@ -33,6 +33,17 @@ INDEX_SYMBOLS = {
     "Nifty Smallcap 250": "NIFTY SMLCAP 250",
 }
 
+SECTOR_SYMBOLS = {
+    "Nifty Bank": "NIFTY BANK",
+    "Nifty IT": "NIFTY IT",
+    "Nifty Pharma": "NIFTY PHARMA",
+    "Nifty Auto": "NIFTY AUTO",
+    "Nifty FMCG": "NIFTY FMCG",
+    "Nifty Metal": "NIFTY METAL",
+    "Nifty Energy": "NIFTY ENERGY",
+    "Nifty Infra": "NIFTY INFRA",
+}
+
 PORTFOLIO_STOCKS = {
     "Reliance": "RELIANCE.NS",
     "HDFC Bank": "HDFCBANK.NS",
@@ -97,7 +108,7 @@ def fetch_yahoo_history(ticker, days=15):
     return {"history": {}, "latest_price": None, "latest_date": None}
 
 
-def fetch_nifty_indices(days_back=14):
+def fetch_nifty_indices(days_back=14, symbols_map=None):
     headers = {
         "Accept": "application/json, text/javascript, */*; q=0.01",
         "Content-Type": "application/json; charset=UTF-8",
@@ -117,7 +128,8 @@ def fetch_nifty_indices(days_back=14):
         pass
 
     sessions = {}
-    for name, sym in INDEX_SYMBOLS.items():
+    target_map = symbols_map or INDEX_SYMBOLS
+    for name, sym in target_map.items():
         cinfo = f"{{'name':'{sym}','startDate':'{start_str}','endDate':'{end_str}','indexName':'{sym}'}}"
         try:
             rp = s.post(
@@ -318,6 +330,39 @@ def main():
     with open(md_path, "w") as f:
         json.dump(market_feed, f, indent=2)
     print(f"Saved {md_path} (dataAsOfDate={latest_dt})")
+
+    # 3b. Market Depth v2 incremental sync (8 Sectoral Indices + US10Y + DXY + Brent)
+    try:
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from build_market_v2 import upsert_and_build_v2
+
+        sector_sessions = fetch_nifty_indices(days_back=35, symbols_map=SECTOR_SYMBOLS)
+        merged_nse = {}
+        for src in (nse_sessions, sector_sessions):
+            for dt_k, obj in src.items():
+                slot = merged_nse.setdefault(dt_k, {"prices": {}, "val": {}})
+                slot["prices"].update(obj.get("prices", {}))
+                slot["val"].update(obj.get("val", {}))
+
+        us10y_y = fetch_yahoo_history("^TNX", 35)
+        dxy_y = fetch_yahoo_history("DX-Y.NYB", 35)
+        v2_path = upsert_and_build_v2(
+            DATA_DIR,
+            merged_nse,
+            recent_sessions,
+            {"US10Y": us10y_y["history"], "DXY": dxy_y["history"], "BRENT": crude_y["history"]},
+            generated_at,
+        )
+        # Also embed v2 inside market_depth_latest.json so existing GitHub Actions workflow auto-publishes it daily!
+        if v2_path and os.path.exists(v2_path):
+            with open(v2_path, "r", encoding="utf-8") as vf:
+                market_feed["v2"] = json.load(vf)
+            with open(md_path, "w", encoding="utf-8") as mf:
+                json.dump(market_feed, mf, separators=(",", ":"))
+            print(f"Embedded v2 payload inside {md_path} ({os.path.getsize(md_path)/1024:.1f} KB)")
+    except Exception as v2_err:
+        print(f"WARN Market Depth v2 sync skipped: {v2_err}")
 
     # 4. Portfolio Live Quotes (8 NSE Shares/ETFs + 19 AMFI MFs)
     stock_prices = {}

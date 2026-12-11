@@ -8,6 +8,7 @@
 
   <!-- External CDNs: Tailwind, FontAwesome, Google Fonts -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -690,6 +691,77 @@
       color: #0f172a !important;
     }
   
+  
+    /* === MARKET DEPTH v2.1 SCOPED STYLES === */
+    .md2-scope {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #dce4ef;
+      --text: #0f172a;
+      --text-2: #334155;
+      --muted: #64748b;
+      --nav-bg: rgba(255, 255, 255, 0.96);
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: calc(100vh - 60px);
+    }
+    html[data-theme="dark"] .md2-scope {
+      --bg: #060a14;
+      --surface: #0e1629;
+      --surface-2: #152038;
+      --border: #23314d;
+      --text: #f8fafc;
+      --text-2: #cbd5e1;
+      --muted: #94a3b8;
+      --nav-bg: rgba(8, 13, 25, 0.96);
+    }
+    @media (max-width: 767px) {
+      .md2-scope { padding-bottom: 78px; }
+    }
+    .md2-scope .md2-subbar {
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-color: var(--border);
+    }
+    .md2-scope .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    }
+    html[data-theme="dark"] .md2-scope .card { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+    html[data-theme="dark"] .md2-scope .text-emerald-700,
+    html[data-theme="dark"] .md2-scope .text-emerald-600 { color: #34d399 !important; }
+    html[data-theme="dark"] .md2-scope .text-teal-700 { color: #2dd4bf !important; }
+    html[data-theme="dark"] .md2-scope .text-amber-700,
+    html[data-theme="dark"] .md2-scope .text-amber-600 { color: #fbbf24 !important; }
+    html[data-theme="dark"] .md2-scope .text-orange-700,
+    html[data-theme="dark"] .md2-scope .text-orange-600 { color: #fb923c !important; }
+    html[data-theme="dark"] .md2-scope .text-rose-700,
+    html[data-theme="dark"] .md2-scope .text-rose-600 { color: #fb7185 !important; }
+    html[data-theme="dark"] .md2-scope .text-blue-700,
+    html[data-theme="dark"] .md2-scope .text-blue-600 { color: #60a5fa !important; }
+    html[data-theme="dark"] .md2-scope .text-purple-700,
+    html[data-theme="dark"] .md2-scope .text-purple-600 { color: #c084fc !important; }
+    html[data-theme="dark"] .md2-scope .text-indigo-600 { color: #818cf8 !important; }
+    html[data-theme="dark"] .md2-scope .text-yellow-600 { color: #facc15 !important; }
+    .md2-scope .subcard { background: var(--surface-2); border: 1px solid var(--border); }
+    .md2-scope .nav-blur { background: var(--nav-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--border); }
+    .md2-scope .txt-main { color: var(--text); }
+    .md2-scope .txt-sub { color: var(--text-2); }
+    .md2-scope .txt-muted { color: var(--muted); }
+    .md2-scope .pill-active { background: #2563eb !important; color: #ffffff !important; border-color: #2563eb !important; box-shadow: 0 3px 12px rgba(37, 99, 235, 0.28); }
+    .md2-scope .bottom-nav-active { color: #2563eb !important; }
+    html[data-theme="dark"] .md2-scope .bottom-nav-active { color: #60a5fa !important; }
+    .md2-scope input[type="range"] { accent-color: #2563eb; }
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.75); }
+      50% { box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+    .md2-scope .card-flash { animation: flashRing 1.3s ease-out; }
+    
   </style>
 </head>
 <body class="selection:bg-blue-600 selection:text-white">
@@ -738,361 +810,646 @@
   <!-- ========================================================================= -->
   <!-- 1. MARKET DEPTH APP (100% PUBLIC ACCESS TO ANYONE)                        -->
   <!-- ========================================================================= -->
-  <div id="master-view-market" class="w-full">
-    
-    <!-- Sub-Ticker & Explicit Data-Date Clarity Banner -->
-    <div class="bg-slate-950/95 border-b border-slate-800/90 py-2.5 px-4 sm:px-6 w-full">
-      <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center text-xs text-slate-400 gap-2.5">
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs sm:text-sm">
-            <span id="session-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-            <span class="text-slate-300 font-semibold">Market Data As Of:</span>
-            <strong id="lbl-last-date" class="text-emerald-300 font-black mono">Syncing...</strong>
-            <span id="lbl-live-tag" class="hidden px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">LIVE</span>
+  <div id="master-view-market" class="w-full md2-scope">
+
+    <!-- Market Depth v2 Sub-Header & 5-Tab Bar -->
+    <div class="md2-subbar border-b sticky top-[58px] z-30">
+      <div class="max-w-7xl mx-auto px-3.5 sm:px-6 py-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/35 font-extrabold text-emerald-700">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Data As Of: <strong id="hdr-date" class="mono">Syncing...</strong>
+            </span>
+            <span class="txt-muted font-semibold hidden sm:inline">vs Prior: <strong id="hdr-prev" class="mono txt-main">--</strong></span>
           </div>
-          <span id="session-badge" class="hidden sm:inline text-slate-400"><strong id="session-text" class="text-slate-300 font-semibold">Session Closed</strong></span>
-          <span class="text-slate-400">Prior: <strong id="lbl-prev-date" class="text-slate-200 mono">--</strong></span>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-md-refresh" onclick="MD2.refreshMarketLive()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer hover:opacity-90 shadow-sm">
+              <i id="md-ref-icon" class="fa-solid fa-arrows-rotate text-[11px]"></i><span>Refresh</span>
+            </button>
+            <button onclick="MD2.openGuideModal()" class="w-8 h-8 rounded-xl subcard flex items-center justify-center text-sm cursor-pointer hover:opacity-80" title="How to Read">
+              <i class="fa-solid fa-circle-question text-blue-600"></i>
+            </button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
-          <span class="text-slate-400 font-semibold hidden md:inline"><strong class="text-rose-400 font-bold">0</strong> (Overheated) &rarr; <strong class="text-emerald-400 font-bold">100</strong> (Good to Buy)</span>
-          <span id="lbl-sync-status" class="text-blue-300 font-semibold"><i class="fa-solid fa-clock"></i> Last Checked: Syncing...</span>
-          <button id="btn-refresh" onclick="triggerManualRefresh(false)" class="ml-1 px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/45 border border-blue-500/40 text-blue-200 hover:text-white transition flex items-center gap-1.5 cursor-pointer" title="Refresh Live Benchmarks from Google Sheets">
-            <i id="refresh-icon" class="fa-solid fa-arrows-rotate text-[10px]"></i>
-            <span id="refresh-text" class="text-[11px] font-bold">Refresh Data</span>
+
+        <!-- DESKTOP 5-TAB NAVIGATION -->
+        <div class="hidden md:flex items-center gap-2 pt-2 text-sm">
+          <button id="dtab-barometer" onclick="MD2.switchTab('barometer')" class="px-4 py-1.5 rounded-xl font-extrabold transition flex items-center gap-2 pill-active cursor-pointer">
+            <i class="fa-solid fa-gauge-high"></i> <span>1. Macro Barometer</span>
+          </button>
+          <button id="dtab-radar" onclick="MD2.switchTab('radar')" class="px-4 py-1.5 rounded-xl font-extrabold transition flex items-center gap-2 subcard txt-sub cursor-pointer">
+            <i class="fa-solid fa-crosshairs"></i> <span>2. Value Radar</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/15 text-emerald-700">13</span>
+          </button>
+          <button id="dtab-charts" onclick="MD2.switchTab('charts')" class="px-4 py-1.5 rounded-xl font-extrabold transition flex items-center gap-2 subcard txt-sub cursor-pointer">
+            <i class="fa-solid fa-chart-area"></i> <span>3. Index Charts</span>
+          </button>
+          <button id="dtab-stock" onclick="MD2.switchTab('stock')" class="px-4 py-1.5 rounded-xl font-extrabold transition flex items-center gap-2 subcard txt-sub cursor-pointer">
+            <i class="fa-solid fa-magnifying-glass-chart"></i> <span>4. Stock Analyzer</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/15 text-indigo-600">NEW</span>
+          </button>
+          <button id="dtab-planner" onclick="MD2.switchTab('planner')" class="px-4 py-1.5 rounded-xl font-extrabold transition flex items-center gap-2 subcard txt-sub cursor-pointer">
+            <i class="fa-solid fa-calculator"></i> <span>5. SIP Planner</span>
           </button>
         </div>
       </div>
     </div>
+    
+<main class="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
 
-    <!-- Stale Data Warning Banner (auto-shown if trading session is > 4 days behind) -->
-    <div id="stale-warning-banner" class="hidden bg-amber-500/15 border-b border-amber-500/40 py-2 px-4 sm:px-6 w-full">
-      <div class="max-w-7xl mx-auto flex items-center gap-2 text-xs sm:text-sm text-amber-300 font-bold">
-        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
-        <span id="stale-warning-text">Data may be older than the latest trading session. Click Refresh Data to sync.</span>
-      </div>
-    </div>
-
-    <!-- Market Depth Inner Navigation Tabs -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-      <div class="flex items-center gap-2 py-2 overflow-x-auto no-scrollbar text-sm">
-        <button id="tab-btn-dashboard" onclick="switchTab('dashboard')" class="px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 bg-blue-600 text-white shrink-0 shadow-md">
-          <i class="fa-solid fa-gauge-high"></i> <span>1. Macro Barometer</span>
-        </button>
-        <button id="tab-btn-indices" onclick="switchTab('indices')" class="px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 text-slate-400 hover:text-white shrink-0">
-          <i class="fa-solid fa-layer-group"></i> <span>2. Indices Hierarchy</span>
-        </button>
-        <button id="tab-btn-dossier" onclick="switchTab('dossier')" class="px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 text-slate-400 hover:text-white shrink-0">
-          <i class="fa-solid fa-book-open"></i> <span>3. Research Dossier</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Main Content from Market Depth -->
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
-      
-
-    <!-- ======================================================================= -->
-    <!-- TAB 1: MACRO BAROMETER (ONE BIG NUMBER HERO + 11 PURE MACRO PARAMETERS) -->
-    <!-- ======================================================================= -->
-    <div id="tab-dashboard" class="space-y-8 w-full">
-
-      <!-- TOP HERO SECTION: ONE GIANT HEADLINE NUMBER -->
-      <div class="glass-card rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-2xl relative overflow-hidden">
-        <div class="absolute -right-20 -top-20 w-80 h-80 bg-blue-600/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -left-20 -bottom-20 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
-          
-          <!-- LEFT: The ONE Master Headline Score (5 Cols) -->
-          <div class="lg:col-span-5 flex flex-col items-center sm:items-start text-center sm:text-left">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs sm:text-sm font-bold uppercase tracking-widest text-blue-400 flex items-center gap-2">
-                <i class="fa-solid fa-compass"></i> Current Market Valuation Stance
-              </span>
-              <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300 mono">
-                Data Date: <span id="hero-data-date">Syncing...</span>
-              </span>
+    <!-- ============================================================ -->
+    <!-- TAB 1: MACRO BAROMETER                                       -->
+    <!-- ============================================================ -->
+    <section id="tab-barometer" class="space-y-5">
+      <div class="card rounded-3xl p-4 sm:p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <!-- LEFT: 180° GAUGE -->
+          <div class="lg:col-span-5 flex flex-col items-center text-center">
+            <div class="text-[11px] font-extrabold uppercase tracking-widest text-blue-600 flex items-center gap-1.5 mb-1">
+              <i class="fa-solid fa-gauge-high"></i> Composite Macro Health (0–100)
             </div>
-            
-            <!-- Giant Number -->
-            <div class="mt-3 flex items-baseline gap-3">
-              <span id="gauge-score" class="text-6xl sm:text-7xl lg:text-8xl font-black text-white mono tracking-tighter">--</span>
-              <div class="flex flex-col">
-                <span class="text-xl sm:text-2xl font-bold text-slate-400">/ 100</span>
-                <span class="text-xs font-semibold text-emerald-400">Composite Macro Health</span>
+            <div class="relative w-full max-w-[265px] mx-auto">
+              <svg viewBox="0 0 260 148" class="w-full h-auto overflow-visible">
+                <path d="M 24 132 A 106 106 0 0 1 73 43" fill="none" stroke="#f43f5e" stroke-width="18" opacity="0.88"/>
+                <path d="M 75 41.5 A 106 106 0 0 1 129 26" fill="none" stroke="#f59e0b" stroke-width="18" opacity="0.9"/>
+                <path d="M 131 26 A 106 106 0 0 1 193 46.5" fill="none" stroke="#3b82f6" stroke-width="18" opacity="0.9"/>
+                <path d="M 195 48 A 106 106 0 0 1 236 132" fill="none" stroke="#10b981" stroke-width="18" opacity="0.92"/>
+                <text x="16" y="146" font-size="10" font-weight="800" fill="#f43f5e">0 Froth</text>
+                <text x="130" y="14" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">50 Fair</text>
+                <text x="244" y="146" text-anchor="end" font-size="10" font-weight="800" fill="#10b981">100 Buy</text>
+                <g id="gauge-needle" transform="rotate(0, 130, 132)" style="transition: transform 0.8s cubic-bezier(0.34, 1.4, 0.64, 1);">
+                  <line x1="130" y1="132" x2="42" y2="132" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+                  <circle cx="130" cy="132" r="7" fill="currentColor"/>
+                  <circle cx="130" cy="132" r="3" fill="#3b82f6"/>
+                </g>
+              </svg>
+              <div class="-mt-8 flex flex-col items-center">
+                <div class="flex items-baseline gap-1">
+                  <span id="hero-score" class="text-5xl font-black mono txt-main leading-none">--</span>
+                  <span class="text-base font-bold txt-muted">/100</span>
+                </div>
+                <div id="hero-deltas" class="flex items-center gap-2 mt-1.5 text-[11px] font-bold"></div>
               </div>
             </div>
-
-            <!-- Regime Verdict Badge -->
-            <div class="mt-4">
-              <span id="gauge-verdict" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm sm:text-base font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-lg shadow-emerald-500/10">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                LOADING LIVE MARKET DATA...
-              </span>
+            <div class="mt-2.5">
+              <span id="hero-verdict" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-black border">--</span>
             </div>
-
-            <p id="hero-composite-desc" class="text-sm sm:text-base text-slate-300 leading-relaxed mt-3 max-w-md">
-              Fetching latest NSE, RBI, IBJA &amp; global commodity benchmarks...
-            </p>
+            <p id="hero-desc" class="text-xs sm:text-sm txt-sub mt-2.5 max-w-md leading-relaxed"></p>
           </div>
 
-          <!-- RIGHT: Target Asset Allocation & Tactical Posture (7 Cols) -->
-          <div class="lg:col-span-7 bg-slate-900/90 rounded-2xl p-5 sm:p-6 border border-slate-800/90 shadow-xl flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <!-- RIGHT: ALLOCATION + PULSES -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="subcard rounded-2xl p-4 sm:p-5">
+              <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center gap-2">
-                  <i class="fa-solid fa-pie-chart text-emerald-400 text-base"></i>
-                  <h2 class="text-base sm:text-lg font-extrabold text-white">Dynamic Asset Allocation</h2>
+                  <i class="fa-solid fa-chart-pie text-emerald-600"></i>
+                  <h2 class="text-sm sm:text-base font-extrabold txt-main">Dynamic Target Allocation</h2>
                 </div>
-                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Regime Adjusted</span>
+                <button onclick="MD2.switchTab('planner')" class="text-xs font-bold text-blue-600 hover:underline cursor-pointer">Calculate in ₹ &rarr;</button>
               </div>
-
-              <!-- Allocation Split Visual Bar -->
-              <div class="mt-4">
-                <div class="w-full bg-slate-950 h-5 sm:h-6 rounded-xl overflow-hidden flex border border-slate-800 shadow-inner">
-                  <div style="width: 45%" class="bg-emerald-500 h-full flex items-center justify-center text-[11px] font-black text-slate-950" title="Large Cap: 45%">45%</div>
-                  <div style="width: 15%" class="bg-amber-400 h-full flex items-center justify-center text-[11px] font-black text-slate-950" title="Mid & Small: 15%">15%</div>
-                  <div style="width: 15%" class="bg-yellow-400 h-full flex items-center justify-center text-[11px] font-black text-slate-950" title="Bullion: 15%">15%</div>
-                  <div style="width: 25%" class="bg-blue-500 h-full flex items-center justify-center text-[11px] font-black text-slate-950" title="Debt/Cash: 25%">25%</div>
+              <div class="w-full h-5 sm:h-6 rounded-xl overflow-hidden flex shadow-inner bg-slate-200">
+                <div id="alloc-bar-lc" class="bg-emerald-500 h-full flex items-center justify-center text-[11px] font-black text-white">45%</div>
+                <div id="alloc-bar-ms" class="bg-amber-400 h-full flex items-center justify-center text-[11px] font-black text-slate-950">15%</div>
+                <div id="alloc-bar-bl" class="bg-yellow-400 h-full flex items-center justify-center text-[11px] font-black text-slate-950">15%</div>
+                <div id="alloc-bar-dc" class="bg-blue-500 h-full flex items-center justify-center text-[11px] font-black text-white">25%</div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+                <div class="card rounded-xl p-2.5">
+                  <div class="text-xs font-extrabold text-emerald-600 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Large Cap <span id="alloc-lc" class="mono">45%</span></div>
+                  <div class="text-[11px] txt-muted mt-0.5">Core Accumulation</div>
                 </div>
-
-                <!-- Split Cards Grid (Spacious, Clear Fonts) -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
-                  <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <div class="flex items-center gap-1.5 text-emerald-400 font-extrabold text-sm">
-                      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span> Large Cap 45%
-                    </div>
-                    <span class="text-xs text-slate-300 block mt-1 font-medium">Aggressive Accumulation</span>
-                  </div>
-                  <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <div class="flex items-center gap-1.5 text-amber-400 font-extrabold text-sm">
-                      <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span> Mid/Small 15%
-                    </div>
-                    <span class="text-xs text-slate-300 block mt-1 font-medium">Trim 20% &bull; Multiples High</span>
-                  </div>
-                  <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <div class="flex items-center gap-1.5 text-yellow-300 font-extrabold text-sm">
-                      <span class="w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0"></span> Bullion 15%
-                    </div>
-                    <span class="text-xs text-slate-300 block mt-1 font-medium">Silver Tilt &bull; GSR 80.7</span>
-                  </div>
-                  <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <div class="flex items-center gap-1.5 text-blue-400 font-extrabold text-sm">
-                      <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span> Debt / Cash 25%
-                    </div>
-                    <span class="text-xs text-slate-300 block mt-1 font-medium">7.05% Safe Anchor</span>
-                  </div>
+                <div class="card rounded-xl p-2.5">
+                  <div class="text-xs font-extrabold text-amber-600 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Mid/Small <span id="alloc-ms" class="mono">15%</span></div>
+                  <div class="text-[11px] txt-muted mt-0.5">Selective / Trim</div>
+                </div>
+                <div class="card rounded-xl p-2.5">
+                  <div class="text-xs font-extrabold text-yellow-600 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-yellow-400"></span>Bullion <span id="alloc-bl" class="mono">15%</span></div>
+                  <div class="text-[11px] txt-muted mt-0.5">Silver Tilt (GSR)</div>
+                </div>
+                <div class="card rounded-xl p-2.5">
+                  <div class="text-xs font-extrabold text-blue-600 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-500"></span>Debt/Cash <span id="alloc-dc" class="mono">25%</span></div>
+                  <div class="text-[11px] txt-muted mt-0.5">Dry Powder Yield</div>
                 </div>
               </div>
             </div>
 
-            <!-- Quick Strategy Note -->
-            <div class="mt-4 p-3 rounded-xl bg-blue-950/30 border border-blue-500/20 flex items-start gap-3">
-              <i class="fa-solid fa-lightbulb text-blue-400 text-sm mt-0.5 shrink-0"></i>
-              <p class="text-xs sm:text-sm text-slate-200 leading-snug">
-                <strong>Current Allocation Guidance:</strong> Nifty 50 trades at 21.02 P/E below long-term median (21.92), while Smallcaps trade at an elevated 32.14 P/E (1.53x spread). Direct fresh capital into Large Caps and Silver.
-              </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="subcard rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider txt-muted">20-Day Liquidity Pulse</span>
+                  <button onclick="MD2.switchTab('charts')" class="text-[11px] font-bold text-blue-600 cursor-pointer">Flows Chart &rarr;</button>
+                </div>
+                <div id="flow-pulse-box" class="space-y-1.5 text-xs"></div>
+              </div>
+              <div class="subcard rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider txt-muted">Top Value Picks Today</span>
+                  <button onclick="MD2.switchTab('radar')" class="text-[11px] font-bold text-blue-600 cursor-pointer">Value Radar &rarr;</button>
+                </div>
+                <div id="hero-top-picks" class="space-y-1.5 text-xs"></div>
+              </div>
             </div>
           </div>
-
         </div>
       </div>
 
-      <!-- ===================================================================== -->
-      <!-- SECTION 2: 11 MACRO & MARKET ENVIRONMENT PARAMETERS ONLY              -->
-      <!-- Strictly NO Nifty 50 PE, PB, DY, EPS here!                            -->
-      <!-- ===================================================================== -->
-      <div class="glass-card rounded-3xl border border-slate-800 shadow-2xl overflow-hidden w-full">
-        
-        <!-- Header -->
-        <div class="p-5 sm:p-6 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <!-- 14 MACRO FACTORS -->
+      <div class="space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <div class="flex items-center gap-2.5">
-              <span class="w-3 h-3 rounded-full bg-blue-500 shrink-0"></span>
-              <h2 class="text-lg sm:text-xl font-black text-white">11 Core Macro, Flow &amp; Environment Factors</h2>
-            </div>
-            <p class="text-xs sm:text-sm text-slate-400 mt-1">
-              Tracking institutional flows, volatility, rates, currencies, energy, and bullion. <strong>0 = Bad to Buy (Frothy), 100 = Good to Buy (Deep Value).</strong>
-            </p>
+            <h2 class="text-base sm:text-lg font-black txt-main flex items-center gap-2">
+              <i class="fa-solid fa-sliders text-blue-600"></i> 14 Macro, Global &amp; Liquidity Factors
+            </h2>
+            <p class="text-xs txt-muted">3-Month mini trends &amp; historical range thermometers (● Today vs │ Typical).</p>
           </div>
-          <div class="text-xs text-slate-400 shrink-0 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800">
-            Index Multiples located on <button onclick="switchTab('indices')" class="text-blue-400 font-bold hover:underline">Tab 2 &rarr;</button>
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs">
+            <button onclick="MD2.filterMacro('all')" id="mfilt-all" class="px-3 py-1.5 rounded-full font-bold border pill-active shrink-0 cursor-pointer">All (14)</button>
+            <button onclick="MD2.filterMacro('flows')" id="mfilt-flows" class="px-3 py-1.5 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">Flows</button>
+            <button onclick="MD2.filterMacro('rates')" id="mfilt-rates" class="px-3 py-1.5 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">Rates &amp; FX</button>
+            <button onclick="MD2.filterMacro('bullion')" id="mfilt-bullion" class="px-3 py-1.5 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">Bullion</button>
+            <button onclick="MD2.filterMacro('valuation')" id="mfilt-valuation" class="px-3 py-1.5 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">Valuation</button>
           </div>
         </div>
-
-        <!-- VIEW A: MOBILE CARDS (Visible < 768px - ZERO horizontal drift!) -->
-        <div id="macro-cards-mobile" class="block md:hidden p-4 space-y-4 w-full">
-          <!-- Dynamically Rendered by JS below -->
-        </div>
-
-        <!-- VIEW B: DESKTOP TABLE (Visible >= 768px - Spacious & High-Legibility) -->
-        <div class="hidden md:block overflow-x-auto w-full">
-          <table class="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr class="bg-slate-900/90 text-slate-400 font-bold uppercase text-xs tracking-wider border-b border-slate-800">
-                <th class="py-4 px-5">Parameter</th>
-                <th class="py-4 px-4">Category</th>
-                <th class="py-4 px-4 text-right">Current Value</th>
-                <th class="py-4 px-4 text-right">Prior Day</th>
-                <th class="py-4 px-4 text-center">1-Day Change</th>
-                <th class="py-4 px-5 min-w-[180px]">Score (0-100)</th>
-                <th class="py-4 px-4 text-center">Verdict</th>
-                <th class="py-4 px-5">Key Market Insight</th>
-              </tr>
-            </thead>
-            <tbody id="macro-table-desktop" class="divide-y divide-slate-800/60">
-              <!-- Dynamically Rendered by JS below -->
-            </tbody>
-          </table>
-        </div>
-
-        <div class="p-4 bg-slate-950/80 border-t border-slate-800 text-xs text-slate-400 flex flex-wrap justify-between items-center gap-2">
-          <span>Official Benchmark Feeds: National Stock Exchange of India (NSE), RBI, IBJA, AMFI.</span>
-          <span>Automatic scheduled runs at 7:00 AM &amp; 6:00 PM IST + Market Hours live refresh.</span>
-        </div>
-
+        <div id="macro-cards-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
       </div>
+    </section>
 
-    </div>
+    <!-- ============================================================ -->
+    <!-- TAB 2: VALUE RADAR (SUPER CLEAN PHONE-FIRST REDESIGN)        -->
+    <!-- ============================================================ -->
+    <section id="tab-radar" class="hidden space-y-4 sm:space-y-5">
 
-    <!-- ======================================================================= -->
-    <!-- TAB 2: INDICES HIERARCHY & VALUATION DEPTH (5 STRICT INDICES)           -->
-    <!-- Strict Order: Nifty 50 -> Next 50 -> Midcap 150 -> Smallcap 250 -> 500  -->
-    <!-- ======================================================================= -->
-    <div id="tab-indices" class="hidden space-y-8 w-full">
-
-      <!-- Header -->
+      <!-- HEADER + GROUP FILTER -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 class="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
-            <i class="fa-solid fa-layer-group text-blue-400"></i> Strict Indian Index Hierarchy &amp; Multiples Depth
-          </h2>
-          <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            Ordered strictly: 1. Nifty 50 &rarr; 2. Nifty Next 50 &rarr; 3. Nifty Midcap 150 &rarr; 4. Nifty Smallcap 250 &rarr; 5. Nifty 500.
-          </p>
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 mb-0.5">
+            <i class="fa-solid fa-crosshairs"></i> Where to Put Money Today
+          </div>
+          <h2 class="text-lg sm:text-2xl font-black txt-main leading-tight">Value &amp; Earnings Radar</h2>
+          <p class="text-xs txt-muted mt-0.5">See which index is cheaper than its <strong>1Y / 3Y / 5Y typical P/E</strong> — and whether it's backed by <strong>real profit growth</strong> or just sentiment.</p>
         </div>
-        <div class="text-xs font-semibold text-slate-400 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800 shrink-0">
-          Normalized to 0–100 Valuation Scale
-        </div>
-      </div>
-
-      <!-- 5 Index Summary Cards (Mobile & Desktop) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full" id="indices-cards-container">
-        <!-- Dynamically rendered by JS -->
-      </div>
-
-      <!-- Index Deep-Dive Comparative Table -->
-      <div class="glass-card rounded-3xl border border-slate-800 shadow-2xl overflow-hidden w-full">
-        <div class="p-5 sm:p-6 border-b border-slate-800">
-          <h3 class="text-base sm:text-lg font-black text-white">Full Index Multiples Matrix &amp; Spreads</h3>
-          <p class="text-xs sm:text-sm text-slate-400 mt-1">Comparing Price-to-Earnings, Price-to-Book, Dividend Yield, Trailing EPS, Yield Gap and Froth Spreads.</p>
-        </div>
-
-        <div class="overflow-x-auto w-full">
-          <table class="w-full text-left text-sm border-collapse min-w-[760px] md:min-w-full">
-            <thead>
-              <tr class="bg-slate-900/90 text-slate-400 font-bold uppercase text-xs tracking-wider border-b border-slate-800">
-                <th class="py-4 px-5"># Index Name</th>
-                <th class="py-4 px-4 text-right">Current Price</th>
-                <th class="py-4 px-4 text-right">P/E Ratio</th>
-                <th class="py-4 px-4 text-right">P/B Ratio</th>
-                <th class="py-4 px-4 text-right">Div Yield</th>
-                <th class="py-4 px-4 text-right">Trailing EPS</th>
-                <th class="py-4 px-4 text-right">Yield Gap</th>
-                <th class="py-4 px-4 text-right">Spread vs N50</th>
-                <th class="py-4 px-5 min-w-[170px]">Score (0-100)</th>
-                <th class="py-4 px-4 text-center">Regime</th>
-                <th class="py-4 px-5">Tactical Action</th>
-              </tr>
-            </thead>
-            <tbody id="indices-table-body" class="divide-y divide-slate-800/60">
-              <!-- Dynamically rendered by JS -->
-            </tbody>
-          </table>
-        </div>
-
-        <div class="p-4 bg-slate-950/80 border-t border-slate-800 text-xs text-slate-400">
-          * Trailing EPS represents the implied cash earnings per share derived directly from official index price and P/E ratio.
+        <div class="flex items-center gap-1.5 text-xs shrink-0">
+          <button onclick="MD2.setRadarGroup('all')" id="rgrp-all" class="px-3.5 py-2 rounded-xl font-extrabold border pill-active cursor-pointer">All (13)</button>
+          <button onclick="MD2.setRadarGroup('core')" id="rgrp-core" class="px-3.5 py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer">Core (5)</button>
+          <button onclick="MD2.setRadarGroup('sector')" id="rgrp-sector" class="px-3.5 py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer">Sectors (8)</button>
         </div>
       </div>
 
-    </div>
+      <!-- 1. INSTANT 2-SECOND VERDICT STRIP -->
+      <div id="radar-verdict-strip" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
 
-    <!-- ======================================================================= -->
-    <!-- TAB 3: RESEARCH DOSSIER & MATHEMATICAL METHODOLOGY                      -->
-    <!-- ======================================================================= -->
-    <div id="tab-dossier" class="hidden space-y-6 w-full">
-      <div class="glass-card rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-2xl space-y-6">
+      <!-- 2. SWITCHABLE VISUAL CHART (PHONE RANKING BARS DEFAULT | 2x2 QUADRANT) -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="radar-viz-title" class="text-sm sm:text-base font-black txt-main flex items-center gap-2">
+              <i class="fa-solid fa-bars-staggered text-emerald-600"></i> Discount vs 5-Year Typical P/E + 1Y EPS
+            </h3>
+            <p id="radar-viz-sub" class="text-[11px] txt-muted">Green bars = cheaper than 5Y typical &bull; Red bars = costlier. Tap any bar to open details.</p>
+          </div>
+          <div class="flex rounded-xl overflow-hidden border text-[11px] font-extrabold shrink-0" style="border-color: var(--border);">
+            <button id="rviz-bars" onclick="MD2.setRadarViz('bars')" class="px-3 py-1.5 pill-active cursor-pointer"><i class="fa-solid fa-bars-staggered mr-1"></i>Bars</button>
+            <button id="rviz-quad" onclick="MD2.setRadarViz('quad')" class="px-3 py-1.5 subcard txt-sub cursor-pointer"><i class="fa-solid fa-bullseye mr-1"></i>Quadrant</button>
+          </div>
+        </div>
+        <div id="radar-chart-wrap" class="relative w-full" style="height: 360px;">
+          <canvas id="radar-main-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- 3. COMPACT TAP-TO-EXPAND DECISION CARDS -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm sm:text-base font-black txt-main">Index Breakdown Cards</h3>
+            <span class="text-[11px] txt-muted">(Tap any card to expand)</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <select id="radar-sort" onchange="MD2.renderRadar()" class="subcard txt-main rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none cursor-pointer">
+              <option value="rank">Sort: Best Buy</option>
+              <option value="discount">Sort: Deepest 5Y Discount</option>
+              <option value="eps">Sort: Highest 1Y EPS</option>
+              <option value="score">Sort: Valuation Score</option>
+            </select>
+            <button id="btn-expand-all" onclick="MD2.toggleExpandAll()" class="subcard txt-main rounded-xl px-2.5 py-1.5 text-xs font-bold cursor-pointer">Expand All</button>
+          </div>
+        </div>
+
+        <!-- Diagnosis Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
+          <button onclick="MD2.setDiagFilter('ALL')" id="dfilt-ALL" class="px-2.5 py-1 rounded-full font-bold border pill-active shrink-0 cursor-pointer">All</button>
+          <button onclick="MD2.setDiagFilter('EARNINGS_VALUE')" id="dfilt-EARNINGS_VALUE" class="px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">🟢 Earnings Value</button>
+          <button onclick="MD2.setDiagFilter('SENTIMENT_DIP')" id="dfilt-SENTIMENT_DIP" class="px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">🟡 Sentiment Dip</button>
+          <button onclick="MD2.setDiagFilter('FAIR_COMPOUNDER')" id="dfilt-FAIR_COMPOUNDER" class="px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">🔵 Fair</button>
+          <button onclick="MD2.setDiagFilter('SENTIMENT_FROTH')" id="dfilt-SENTIMENT_FROTH" class="px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">🟠 Froth</button>
+          <button onclick="MD2.setDiagFilter('VALUE_TRAP')" id="dfilt-VALUE_TRAP" class="px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer">🔴 Erosion</button>
+        </div>
+
+        <div id="radar-cards-container" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 3: INDEX CHARTS (ONE MASTER 1Y / 3Y / 5Y SWITCH!)        -->
+    <!-- ============================================================ -->
+    <section id="tab-charts" class="hidden space-y-5">
+
+      <!-- MASTER STICKY CONTROLS: ONE TIMEFRAME CONTROLS ALL VALUATION CHARTS BELOW -->
+      <div class="card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 class="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-            <i class="fa-solid fa-book-open text-blue-400"></i> Research &amp; Valuation Methodology Dossier
+          <h2 class="text-base sm:text-xl font-black txt-main flex items-center gap-2">
+            <i class="fa-solid fa-chart-area text-blue-600"></i> Index Valuation &amp; Earnings Charts
           </h2>
-          <p class="text-sm text-slate-400 mt-1">Mathematical foundations powering the 0 to 100 valuation barometer.</p>
+          <p id="charts-master-window" class="text-xs txt-muted mt-0.5">Select an index &amp; timeframe — updates all charts below together.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="charts-index-select" onchange="MD2.renderAllLabCharts()" class="subcard txt-main rounded-xl px-3 py-2 text-xs font-extrabold outline-none cursor-pointer flex-1 sm:flex-none"></select>
+          <div class="flex rounded-xl overflow-hidden border text-xs font-extrabold shrink-0" style="border-color: var(--border);">
+            <button id="crng-1y" onclick="MD2.setChartsRange('1y')" class="px-3.5 py-2 subcard txt-sub cursor-pointer">1Y</button>
+            <button id="crng-3y" onclick="MD2.setChartsRange('3y')" class="px-3.5 py-2 subcard txt-sub cursor-pointer">3Y</button>
+            <button id="crng-5y" onclick="MD2.setChartsRange('5y')" class="px-3.5 py-2 pill-active cursor-pointer">5Y</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHART 1: SELECTED INDEX P/E vs MEDIAN -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="c1-title" class="text-sm sm:text-base font-black txt-main">P/E Valuation History vs Typical Median</h3>
+            <p id="c1-sub" class="text-xs txt-muted">Below dashed green line = Cheaper than typical.</p>
+          </div>
+          <span id="c1-badge" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold border"></span>
+        </div>
+        <div class="relative w-full h-[240px] sm:h-[280px]">
+          <canvas id="pe-history-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- CHART 2: PRICE vs TRAILING EARNINGS (EPS) — REBASED TO 100 -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="c2-title" class="text-sm sm:text-base font-black txt-main">Price vs Earnings (EPS) Growth — Rebased to 100</h3>
+            <p class="text-xs txt-muted">
+              <strong class="text-emerald-600">Green (Profits) above Blue (Price)</strong> = Cheapening on earnings (Bargain) &bull; <strong class="text-blue-600">Blue far above Green</strong> = Sentiment Froth.
+            </p>
+          </div>
+          <span id="c2-badge" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold subcard txt-main mono"></span>
+        </div>
+        <div class="relative w-full h-[240px] sm:h-[280px]">
+          <canvas id="price-vs-eps-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- CHART 3: CORE MARKET CAPS P/E COMPARISON (SYNCED TO 1Y / 3Y / 5Y!) -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-2.5">
+        <div>
+          <h3 id="c3-title" class="text-sm sm:text-base font-black txt-main">Large vs Mid vs Small Cap P/E Comparison</h3>
+          <p class="text-xs txt-muted">See how stretched Midcaps &amp; Smallcaps are compared to Large Caps over the same period.</p>
+        </div>
+        <div class="relative w-full h-[240px] sm:h-[280px]">
+          <canvas id="caps-pe-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- CHART 4: INSTITUTIONAL FLOWS (SEPARATE SHORT-TERM DAILY FLOWS) -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-black txt-main">Recent Institutional Cash Flows <span class="px-2 py-0.5 rounded-md subcard text-[10px] font-extrabold text-blue-600 ml-1">Last 15 Trading Days</span></h3>
+            <p class="text-xs txt-muted">Daily FII vs DII buying/selling (₹ Crore).</p>
+          </div>
+          <div id="flow-chart-kpis" class="flex flex-wrap gap-2 text-[11px] font-extrabold"></div>
+        </div>
+        <div class="relative w-full h-[220px] sm:h-[260px]">
+          <canvas id="flows-chart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 4: STOCK ANALYZER (ANY NSE SHARE + PEER COMPARISON)      -->
+    <!-- ============================================================ -->
+    <section id="tab-stock" class="hidden space-y-5">
+
+      <!-- SEARCH BAR CARD -->
+      <div class="card rounded-3xl p-4 sm:p-5 space-y-3">
+        <div>
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 mb-0.5">
+            <i class="fa-solid fa-magnifying-glass-chart"></i> Live NSE Share Deep Dive
+          </div>
+          <h2 class="text-lg sm:text-2xl font-black txt-main leading-tight">Stock Analyzer &amp; Peer Comparison</h2>
+          <p class="text-xs txt-muted mt-0.5">Search any Indian listed share to get fundamentals, 5-year valuation, number-backed action verdict &amp; comparison against its industry counterparts.</p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-            <h3 class="font-extrabold text-white text-base flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> The 0 to 100 Valuation Scale
-            </h3>
-            <p class="text-slate-300 leading-relaxed text-xs sm:text-sm">
-              Every parameter is normalized on a strict 0 to 100 scale:
-            </p>
-            <ul class="list-disc list-inside text-xs sm:text-sm text-slate-300 space-y-1 pt-1">
-              <li><strong class="text-emerald-400">70 to 100:</strong> Undervalued / Good to Buy. High margin of safety.</li>
-              <li><strong class="text-blue-400">50 to 69:</strong> Fair Value / Neutral. Systematic accumulation.</li>
-              <li><strong class="text-amber-400">35 to 49:</strong> Moderately Elevated / Hold. Selective trimming.</li>
-              <li><strong class="text-rose-400">0 to 34:</strong> Severe Froth / Bad to Buy. Rebalance out into safer assets.</li>
-            </ul>
-          </div>
-
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-            <h3 class="font-extrabold text-white text-base flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span> Bond-Equity Yield Gap &amp; ERP
-            </h3>
-            <p class="text-slate-300 leading-relaxed text-xs sm:text-sm">
-              Yield Gap compares equity earnings yield against sovereign borrowing rates:
-            </p>
-            <div class="p-3 bg-slate-950 rounded-xl font-mono text-xs text-blue-300 border border-slate-800">
-              Yield Gap = (100 / Index P/E) - India 10Y G-Sec Yield
+        <div class="relative">
+          <form onsubmit="event.preventDefault(); MD2.loadStockAnalysis(document.getElementById('stock-search-input').value);" class="flex gap-2">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs txt-muted"></i>
+              <input id="stock-search-input" type="text" autocomplete="off" oninput="MD2.onStockSearchType(this.value)" placeholder="Type share name or symbol (e.g. HDFCBANK, RELIANCE, TCS, HAL)..." class="w-full pl-9 pr-3 py-2.5 rounded-xl subcard txt-main text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500">
             </div>
-            <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              When the gap is above -2.50%, equity retains attractive risk premium over risk-free government bonds.
-            </p>
+            <button type="submit" class="px-4 sm:px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-extrabold cursor-pointer hover:opacity-90 shrink-0 shadow-md">
+              Analyze
+            </button>
+          </form>
+          <!-- Live Autocomplete Dropdown -->
+          <div id="stock-autocomplete" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 card rounded-2xl overflow-hidden shadow-2xl divide-y" style="border-color: var(--border);"></div>
+        </div>
+
+        <!-- Quick-Tap Popular Shares -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
+          <span class="txt-muted font-bold shrink-0">Quick pick:</span>
+          <button onclick="MD2.loadStockAnalysis('HDFCBANK')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">HDFCBANK</button>
+          <button onclick="MD2.loadStockAnalysis('RELIANCE')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">RELIANCE</button>
+          <button onclick="MD2.loadStockAnalysis('TCS')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">TCS</button>
+          <button onclick="MD2.loadStockAnalysis('SBIN')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">SBIN</button>
+          <button onclick="MD2.loadStockAnalysis('ICICIBANK')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">ICICIBANK</button>
+          <button onclick="MD2.loadStockAnalysis('ITC')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">ITC</button>
+          <button onclick="MD2.loadStockAnalysis('INFY')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">INFY</button>
+          <button onclick="MD2.loadStockAnalysis('HAL')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">HAL</button>
+          <button onclick="MD2.loadStockAnalysis('BAJFINANCE')" class="px-2.5 py-1 rounded-full font-extrabold subcard txt-main shrink-0 cursor-pointer hover:opacity-80">BAJFINANCE</button>
+        </div>
+      </div>
+
+      <!-- LOADING / ERROR STATE -->
+      <div id="stock-status-box" class="hidden card rounded-3xl p-8 text-center space-y-2"></div>
+
+      <!-- RESULTS CONTAINER -->
+      <div id="stock-result-wrap" class="hidden space-y-5">
+
+        <!-- 1. HEADLINE VERDICT + 5-PILLAR SCORE -->
+        <div class="card rounded-3xl p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                <span id="st-symbol" class="px-2 py-0.5 rounded-lg bg-slate-900 text-white mono">--</span>
+                <span id="st-industry" class="px-2 py-0.5 rounded-lg subcard txt-sub">--</span>
+                <span id="st-diag-pill" class="px-2 py-0.5 rounded-lg border">--</span>
+              </div>
+              <h3 id="st-name" class="text-xl sm:text-2xl font-black txt-main mt-1.5 leading-tight">--</h3>
+              <div class="flex flex-wrap items-baseline gap-3 mt-1">
+                <span id="st-cmp" class="text-2xl sm:text-3xl font-black mono txt-main">₹--</span>
+                <span id="st-52w-drop" class="text-xs font-extrabold mono">--</span>
+                <span id="st-mcap" class="text-xs font-bold txt-muted">MCap: --</span>
+              </div>
+            </div>
+
+            <!-- Score & Action Verdict Box -->
+            <div id="st-verdict-box" class="rounded-2xl p-3.5 sm:p-4 border sm:min-w-[260px] text-left sm:text-right space-y-1">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider opacity-80">Quantitative Verdict</div>
+              <div class="flex sm:justify-end items-baseline gap-2">
+                <span id="st-score" class="text-3xl sm:text-4xl font-black mono leading-none">--</span>
+                <span class="text-xs font-bold opacity-75">/ 100</span>
+              </div>
+              <div id="st-verdict-lbl" class="text-xs sm:text-sm font-black">--</div>
+            </div>
           </div>
 
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-            <h3 class="font-extrabold text-white text-base flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Buffett Indicator (Market Cap / GDP)
-            </h3>
-            <p class="text-slate-300 leading-relaxed text-xs sm:text-sm">
-              The ratio of total listed equities market capitalization to India's nominal GDP. Historical fair-value baseline for India stands between 85% to 100%. Above 115% flags elevated froth in broader market tiers.
-            </p>
+          <div class="subcard rounded-2xl p-3.5 text-xs sm:text-sm txt-sub leading-relaxed">
+            <strong class="txt-main"><i class="fa-solid fa-bullseye text-blue-600 mr-1"></i>What To Do:</strong>
+            <span id="st-action-plan">--</span>
           </div>
 
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-            <h3 class="font-extrabold text-white text-base flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span> Gold / Silver Ratio (GSR)
-            </h3>
-            <p class="text-slate-300 leading-relaxed text-xs sm:text-sm">
-              Gold / Silver Ratio measures how many ounces (or grams) of silver buy one unit of gold. A ratio above 75 indicates Silver is deeply undervalued relative to Gold, creating asymmetric accumulation upside.
-            </p>
+          <!-- 5-Pillar Breakdown Bars -->
+          <div id="st-pillars-grid" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5"></div>
+
+          <!-- Strengths & Watchouts -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="rounded-2xl p-3.5 bg-emerald-500/8 border border-emerald-500/25 space-y-1.5">
+              <div class="text-xs font-black text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Number-Backed Strengths</div>
+              <ul id="st-strengths" class="space-y-1 text-xs txt-sub list-disc list-inside"></ul>
+            </div>
+            <div class="rounded-2xl p-3.5 bg-amber-500/8 border border-amber-500/25 space-y-1.5">
+              <div class="text-xs font-black text-amber-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Key Risks / Watchouts</div>
+              <ul id="st-watchouts" class="space-y-1 text-xs txt-sub list-disc list-inside"></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. VALUATION vs OWN HISTORY & COUNTERPARTS -->
+        <div class="card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-scale-balanced text-blue-600 mr-1.5"></i>Valuation Check: Own History &amp; Industry Counterparts</h3>
+            <span id="st-1y-split" class="text-[11px] font-extrabold mono subcard px-2.5 py-1 rounded-xl">--</span>
+          </div>
+          <div id="st-val-pills" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
+          <div id="st-pe-range-box"></div>
+        </div>
+
+        <!-- 3. ALL BASIC DATA + GROWTH + SHAREHOLDING -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Basic Ratios Grid -->
+          <div class="lg:col-span-6 card rounded-3xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-list-check text-blue-600 mr-1.5"></i>All Key Fundamentals &amp; Technicals</h3>
+            <div id="st-fundamentals-grid" class="grid grid-cols-3 gap-2"></div>
+          </div>
+
+          <!-- Compounded Track Record + Shareholding -->
+          <div class="lg:col-span-6 space-y-4">
+            <div class="card rounded-3xl p-4 sm:p-5 space-y-3">
+              <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-arrow-trend-up text-emerald-600 mr-1.5"></i>Compounded Track Record (%)</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-center border-collapse">
+                  <thead>
+                    <tr class="subcard txt-muted font-extrabold text-[10px] uppercase">
+                      <th class="py-2 px-2 text-left">Metric</th>
+                      <th class="py-2 px-2">10Y</th>
+                      <th class="py-2 px-2">5Y</th>
+                      <th class="py-2 px-2">3Y</th>
+                      <th class="py-2 px-2">TTM / 1Y</th>
+                    </tr>
+                  </thead>
+                  <tbody id="st-growth-body" class="divide-y font-bold mono" style="border-color: var(--border);"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card rounded-3xl p-4 sm:p-5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-users text-indigo-600 mr-1.5"></i>Shareholding Pattern</h3>
+                <span id="st-sh-qtr" class="text-[10px] font-bold txt-muted">--</span>
+              </div>
+              <div id="st-sh-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. STOCK CHARTS (1Y / 3Y / 5Y SYNCED!) -->
+        <div class="card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-chart-line text-blue-600 mr-1.5"></i>Price Trend &amp; P/E History</h3>
+              <p id="st-chart-sub" class="text-xs txt-muted">Toggle 1Y / 3Y / 5Y to update both charts together.</p>
+            </div>
+            <div class="flex rounded-xl overflow-hidden border text-xs font-extrabold" style="border-color: var(--border);">
+              <button id="strng-1y" onclick="MD2.setStockRange('1y')" class="px-3 py-1.5 subcard txt-sub cursor-pointer">1Y</button>
+              <button id="strng-3y" onclick="MD2.setStockRange('3y')" class="px-3 py-1.5 subcard txt-sub cursor-pointer">3Y</button>
+              <button id="strng-5y" onclick="MD2.setStockRange('5y')" class="px-3 py-1.5 pill-active cursor-pointer">5Y</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="subcard rounded-2xl p-3">
+              <div class="text-xs font-extrabold txt-main mb-2">Price vs 50-DMA &amp; 200-DMA</div>
+              <div class="relative w-full h-[220px]"><canvas id="st-price-chart"></canvas></div>
+            </div>
+            <div class="subcard rounded-2xl p-3">
+              <div class="text-xs font-extrabold txt-main mb-2">P/E Ratio vs Typical Median</div>
+              <div class="relative w-full h-[220px]"><canvas id="st-pe-chart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. PEER COMPARISON ("AGAINST ITS COUNTERPARTS & ALIKE") -->
+        <div class="card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-black txt-main"><i class="fa-solid fa-people-arrows text-emerald-600 mr-1.5"></i>Comparison Against Industry Counterparts</h3>
+              <p id="st-peer-sub" class="text-xs txt-muted">Tap any peer row to analyze that counterpart immediately.</p>
+            </div>
+            <div id="st-peer-medians" class="flex flex-wrap gap-1.5 text-[11px] font-extrabold"></div>
+          </div>
+
+          <!-- Peer P/E Bar Chart -->
+          <div class="subcard rounded-2xl p-3">
+            <div class="text-xs font-extrabold txt-main mb-1.5">P/E Valuation vs Counterparts (Blue = Selected Share)</div>
+            <div id="st-peer-chart-wrap" class="relative w-full h-[220px]"><canvas id="st-peer-chart"></canvas></div>
+          </div>
+
+          <!-- Peer Comparison Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse min-w-[660px]">
+              <thead>
+                <tr class="subcard txt-muted uppercase text-[10px] font-extrabold">
+                  <th class="py-2.5 px-3">Company</th>
+                  <th class="py-2.5 px-2.5 text-right">CMP (₹)</th>
+                  <th class="py-2.5 px-2.5 text-right">P/E</th>
+                  <th class="py-2.5 px-2.5 text-right">MCap (Cr)</th>
+                  <th class="py-2.5 px-2.5 text-right">Qtr Profit %</th>
+                  <th class="py-2.5 px-2.5 text-right">Qtr Sales %</th>
+                  <th class="py-2.5 px-2.5 text-right">ROCE %</th>
+                  <th class="py-2.5 px-2.5 text-right">Div Yld</th>
+                </tr>
+              </thead>
+              <tbody id="st-peers-body" class="divide-y" style="border-color: var(--border);"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- TAB 5: SIP & LUMPSUM DEPLOYMENT PLANNER                      -->
+    <!-- ============================================================ -->
+    <section id="tab-planner" class="hidden space-y-5">
+      <div>
+        <h2 class="text-lg sm:text-2xl font-black txt-main flex items-center gap-2">
+          <i class="fa-solid fa-calculator text-emerald-600"></i> Live SIP &amp; Lumpsum Planner
+        </h2>
+        <p class="text-xs sm:text-sm txt-muted">Converts today's macro score, GSR ratio, and top Value Radar picks into exact ₹ amounts.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 card rounded-3xl p-4 sm:p-6 space-y-5">
+          <div>
+            <div class="flex justify-between text-xs font-extrabold mb-1.5">
+              <span class="txt-sub">Monthly SIP Budget</span>
+              <span id="lbl-sip-val" class="mono text-blue-600 text-sm">₹50,000</span>
+            </div>
+            <input id="inp-sip" type="range" min="5000" max="300000" step="5000" value="50000" oninput="MD2.renderPlanner()" class="w-full">
+            <div class="flex justify-between text-[10px] txt-muted mt-1"><span>₹5k</span><span>₹1L</span><span>₹3L</span></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs font-extrabold mb-1.5">
+              <span class="txt-sub">Fresh Lumpsum Cash</span>
+              <span id="lbl-ls-val" class="mono text-emerald-600 text-sm">₹5,00,000</span>
+            </div>
+            <input id="inp-ls" type="range" min="0" max="5000000" step="50000" value="500000" oninput="MD2.renderPlanner()" class="w-full">
+            <div class="flex justify-between text-[10px] txt-muted mt-1"><span>₹0</span><span>₹25L</span><span>₹50L</span></div>
+          </div>
+          <div>
+            <div class="text-xs font-extrabold txt-sub mb-2">Risk Stance</div>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <button onclick="MD2.setRiskProfile('conservative')" id="risk-conservative" class="py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer">Conservative</button>
+              <button onclick="MD2.setRiskProfile('balanced')" id="risk-balanced" class="py-2 rounded-xl font-extrabold border pill-active cursor-pointer">Balanced</button>
+              <button onclick="MD2.setRiskProfile('growth')" id="risk-growth" class="py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer">Growth</button>
+            </div>
+          </div>
+          <div class="subcard rounded-2xl p-3.5 text-xs space-y-1">
+            <div class="font-extrabold txt-main flex items-center gap-1.5"><i class="fa-solid fa-wand-magic-sparkles text-blue-600"></i> Live Regime Tilts Applied</div>
+            <p id="planner-regime-note" class="txt-sub leading-relaxed"></p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+          <div class="card rounded-3xl p-4 sm:p-6 space-y-4">
+            <h3 class="text-sm sm:text-base font-black txt-main">Recommended Monthly SIP Split</h3>
+            <div id="planner-sip-grid" class="grid grid-cols-2 gap-2.5"></div>
+          </div>
+          <div class="card rounded-3xl p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm sm:text-base font-black txt-main">3-Tranche Lumpsum Schedule</h3>
+              <span class="text-[11px] font-bold text-emerald-600">Staggered Risk Control</span>
+            </div>
+            <div id="planner-tranches" class="space-y-2.5"></div>
+          </div>
+          <div class="card rounded-3xl p-4 sm:p-6 space-y-3">
+            <h3 class="text-sm sm:text-base font-black txt-main">Top 3 Priority Indices/Sectors Today</h3>
+            <div id="planner-top3" class="space-y-2"></div>
           </div>
         </div>
       </div>
+    </section>
+  </main>
+<!-- MOBILE FIXED BOTTOM NAV BAR -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-50 nav-blur border-t px-1.5 py-1.5">
+    <div class="grid grid-cols-5 gap-0.5 max-w-md mx-auto">
+      <button id="mtab-barometer" onclick="MD2.switchTab('barometer')" class="flex flex-col items-center justify-center py-1 rounded-xl bottom-nav-active">
+        <i class="fa-solid fa-gauge-high text-base"></i>
+        <span class="text-[9px] font-extrabold mt-0.5">Macro</span>
+      </button>
+      <button id="mtab-radar" onclick="MD2.switchTab('radar')" class="flex flex-col items-center justify-center py-1 rounded-xl txt-muted">
+        <i class="fa-solid fa-crosshairs text-base"></i>
+        <span class="text-[9px] font-extrabold mt-0.5">Radar</span>
+      </button>
+      <button id="mtab-charts" onclick="MD2.switchTab('charts')" class="flex flex-col items-center justify-center py-1 rounded-xl txt-muted">
+        <i class="fa-solid fa-chart-area text-base"></i>
+        <span class="text-[9px] font-extrabold mt-0.5">Charts</span>
+      </button>
+      <button id="mtab-stock" onclick="MD2.switchTab('stock')" class="flex flex-col items-center justify-center py-1 rounded-xl txt-muted">
+        <i class="fa-solid fa-magnifying-glass-chart text-base"></i>
+        <span class="text-[9px] font-extrabold mt-0.5">Stock</span>
+      </button>
+      <button id="mtab-planner" onclick="MD2.switchTab('planner')" class="flex flex-col items-center justify-center py-1 rounded-xl txt-muted">
+        <i class="fa-solid fa-calculator text-base"></i>
+        <span class="text-[9px] font-extrabold mt-0.5">Planner</span>
+      </button>
     </div>
-
-  
-    </main>
-
-    <!-- Refresh Toast Notification -->
-    <div id="refresh-toast" class="toast-container fixed bottom-6 right-6 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-4">
-      <div id="toast-inner" class="px-5 py-2.5 rounded-2xl bg-slate-900/95 border border-blue-500/50 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-xl">
-        <i id="toast-icon" class="fa-solid fa-arrows-rotate text-blue-400"></i>
-        <span id="toast-msg">Fetching live updates...</span>
+  </nav>
+<!-- GUIDE MODAL -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="card w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[85vh] overflow-y-auto space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-black txt-main"><i class="fa-solid fa-book-open text-blue-600 mr-2"></i>Quick Reading Guide</h3>
+        <button onclick="MD2.closeGuideModal()" class="w-8 h-8 rounded-full subcard flex items-center justify-center txt-main font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm txt-sub leading-relaxed">
+        <div class="subcard rounded-2xl p-3.5">
+          <div class="font-extrabold txt-main mb-1">1. Historical Range Thermometer</div>
+          <p>The colored bar shows the lowest (left) to highest (right) value over the labeled period. <strong>│</strong> marks the typical median and <strong>●</strong> shows today. Green = favorable/cheaper; Red = stretched/costlier.</p>
+        </div>
+        <div class="subcard rounded-2xl p-3.5">
+          <div class="font-extrabold txt-main mb-1">2. Price vs Earnings (EPS) Split</div>
+          <p>Trailing EPS is <code class="mono font-bold">Close / P/E</code>. When <strong>EPS grows strongly</strong> while P/E drops, you get a genuine <strong>🟢 Earnings-Led Bargain</strong>. When Price rises while EPS shrinks, that's <strong>🔴 Erosion / Froth</strong>.</p>
+        </div>
+        <div class="subcard rounded-2xl p-3.5">
+          <div class="font-extrabold txt-main mb-1">3. P/B Guardrail for Banks &amp; Cyclicals</div>
+          <p>For <strong>Nifty Bank, Nifty Metal &amp; Nifty Energy</strong>, P/E alone can look cheap at profit peaks, so their score &amp; diagnosis are co-anchored with <strong>P/B vs 5Y Typical</strong>.</p>
+        </div>
       </div>
     </div>
-
   </div>
 
   <!-- ========================================================================= -->
@@ -1391,505 +1748,1339 @@
       document.getElementById('master-portfolio-badge').innerText = "✅ Unlocked";
     }
 
+
     // -------------------------------------------------------------------------
-    // MARKET DEPTH CONTROLLER & SCRIPTS
+    // MARKET DEPTH v2.1 MODULE (Scoped IIFE -> window.MD2)
     // -------------------------------------------------------------------------
-    
-    // Live Market Depth State (ALWAYS loaded live — never renders stale hardcoded dates!)
-    var INITIAL_DATA = null;
-
-    var MARKET_CHART_FALLBACKS = {
-      'vix': { url: 'https://www.tradingview.com/symbols/NSE-INDIAVIX/', source: 'TradingView' },
-      'fii': { url: 'https://trendlyne.com/macro-data/fii-dii/latest/cash-pastmonth/', source: 'Trendlyne' },
-      'dii': { url: 'https://trendlyne.com/macro-data/fii-dii/latest/cash-pastmonth/', source: 'Trendlyne' },
-      'gsec': { url: 'https://www.tradingview.com/symbols/TVC-IN10Y/', source: 'TradingView' },
-      'usdinr': { url: 'https://www.tradingview.com/symbols/USDINR/', source: 'TradingView' },
-      'crude': { url: 'https://www.tradingview.com/symbols/UKOIL/', source: 'TradingView' },
-      'gold': { url: 'https://www.tradingview.com/symbols/MCX-GOLD1!/', source: 'TradingView MCX' },
-      'silver': { url: 'https://www.tradingview.com/symbols/MCX-SILVER1!/', source: 'TradingView MCX' },
-      'gsr': { url: 'https://www.tradingview.com/symbols/TVC-GOLDSILVER/', source: 'TradingView' },
-      'buffett': { url: 'https://www.niftyperatio.in/', source: 'NiftyPERatio' },
-      'yield_gap': { url: 'https://www.screener.in/company/NIFTY/', source: 'Screener.in' },
-      'Nifty 50': { url: 'https://www.tradingview.com/symbols/NSE-NIFTY/', source: 'TradingView' },
-      'Nifty Next 50': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYJR/', source: 'TradingView' },
-      'Nifty Midcap 150': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYMIDCAP150/', source: 'TradingView' },
-      'Nifty Smallcap 250': { url: 'https://www.tradingview.com/symbols/NSE-NIFTYSMLCAP250/', source: 'TradingView' },
-      'Nifty 500': { url: 'https://www.tradingview.com/symbols/NSE-CNX500/', source: 'TradingView' }
-    };
-
-    function getMarketChartMeta(item) {
-      if (item && item.chartUrl) return { url: item.chartUrl, source: item.chartSource || 'Chart' };
-      var key = (item && (item.id || item.name)) || '';
-      return MARKET_CHART_FALLBACKS[key] || MARKET_CHART_FALLBACKS[(item && item.name) || ''] || null;
-    }
-
-    function showToast(message, isSuccess, isError) {
-      var toast = document.getElementById('refresh-toast');
-      var msgEl = document.getElementById('toast-msg');
-      var icon = document.getElementById('toast-icon');
-      var inner = document.getElementById('toast-inner');
-      if (!toast || !msgEl) return;
-
-      msgEl.innerText = message;
-      if (isError) {
-        icon.className = "fa-solid fa-circle-exclamation text-rose-400";
-        inner.className = "px-5 py-2.5 rounded-2xl bg-slate-900/95 border border-rose-500/50 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-xl";
-      } else if (isSuccess) {
-        icon.className = "fa-solid fa-circle-check text-emerald-400";
-        inner.className = "px-5 py-2.5 rounded-2xl bg-slate-900/95 border border-emerald-500/50 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-xl";
-      } else {
-        icon.className = "fa-solid fa-arrows-rotate text-blue-400 spinning";
-        inner.className = "px-5 py-2.5 rounded-2xl bg-slate-900/95 border border-blue-500/50 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-xl";
-      }
-
-      toast.classList.add('show');
-      if (isSuccess || isError) {
-        setTimeout(function() {
-          toast.classList.remove('show');
-        }, 3500);
-      }
-    }
-
-    function switchTab(tabId) {
-      ['dashboard', 'indices', 'dossier'].forEach(function(t) {
-        var el = document.getElementById('tab-' + t);
-        var btn = document.getElementById('tab-btn-' + t);
-        if (el) el.classList.add('hidden');
-        if (btn) {
-          btn.className = "px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 text-slate-400 hover:text-white shrink-0";
-        }
-      });
-
-      var activeEl = document.getElementById('tab-' + tabId);
-      var activeBtn = document.getElementById('tab-btn-' + tabId);
-      if (activeEl) activeEl.classList.remove('hidden');
-      if (activeBtn) {
-        activeBtn.className = "px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 bg-blue-600 text-white shrink-0 shadow-md";
-      }
-    }
-
-    function isMarketHours() {
-      var d = new Date();
-      var utc = d.getTime() + (d.getTimezoneOffset() * 60000);
-      var ist = new Date(utc + (3600000 * 5.5));
-      var day = ist.getDay(); // 0 = Sun, 6 = Sat
-      if (day === 0 || day === 6) return false;
-      var hours = ist.getHours();
-      var mins = ist.getMinutes();
-      var t = hours * 60 + mins;
-      return t >= (9 * 60 + 15) && t <= (16 * 60);
-    }
-
-    function updateSessionBadge() {
-      var badge = document.getElementById('session-badge');
-      var dot = document.getElementById('session-dot');
-      var text = document.getElementById('session-text');
-      if (!badge || !dot || !text) return;
-
-      if (isMarketHours()) {
-        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
-        text.innerHTML = "Market Live (IST)";
-        text.className = "text-emerald-400 font-bold";
-      } else {
-        dot.className = "w-2.5 h-2.5 rounded-full bg-blue-400";
-        text.innerHTML = "Session Closed";
-        text.className = "text-slate-300 font-medium";
-      }
-    }
-
-    function getMeterColor(score) {
-      if (score >= 70) return { bar: 'bg-emerald-500', text: 'text-emerald-400', badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-      if (score >= 50) return { bar: 'bg-blue-500', text: 'text-blue-400', badge: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
-      if (score >= 35) return { bar: 'bg-amber-400', text: 'text-amber-400', badge: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
-      return { bar: 'bg-rose-500', text: 'text-rose-400', badge: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
-    }
-
-    // Render 11 Macro Parameters (Mobile Cards View)
-    function renderMacroMobileCards(factors) {
-      var container = document.getElementById('macro-cards-mobile');
-      if (!container || !factors) return;
-      container.innerHTML = '';
-
-      factors.forEach(function(item) {
-        var colors = getMeterColor(item.score);
-        var isPos = item.changePct > 0;
-        var isZero = item.changePct === 0;
-        var chgClass = isZero ? 'text-slate-400 bg-slate-800/60' : (isPos ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20' : 'text-rose-400 bg-rose-500/10 border border-rose-500/20');
-        var chgIcon = isZero ? '' : (isPos ? '<i class="fa-solid fa-arrow-up text-[10px] mr-1"></i>' : '<i class="fa-solid fa-arrow-down text-[10px] mr-1"></i>');
-        var chgStr = isZero ? '0.00%' : (isPos ? '+' + item.changePct + '%' : item.changePct + '%');
-        var chart = getMarketChartMeta(item);
-        var titleHtml = chart
-          ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5 min-w-0"><span class="truncate">' + item.name + '</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 shrink-0"></i></a>'
-          : '<span class="truncate">' + item.name + '</span>';
-        var mtdHtml = '';
-        if (item.mtdFormatted) {
-          var mtdPos = (item.mtdValue || 0) >= 0;
-          var mtdCls = mtdPos ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
-          mtdHtml = '<div class="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold border ' + mtdCls + '">' +
-            '<span>' + (item.mtdLabel || 'MTD') + (item.mtdSessions ? ' (' + item.mtdSessions + 'd)' : '') + ':</span>' +
-            '<strong class="mono">' + item.mtdFormatted + '</strong>' +
-          '</div>';
-        }
-
-        var card = document.createElement('div');
-        card.className = "p-4 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-lg space-y-3 w-full";
-        card.innerHTML = 
-          '<div class="flex justify-between items-start gap-2">' +
-            '<div class="min-w-0">' +
-              '<span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">' + item.category + '</span>' +
-              '<h3 class="text-base font-extrabold text-white flex items-center gap-2 mt-0.5">' +
-                '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + titleHtml +
-              '</h3>' +
-            '</div>' +
-            '<span class="px-2.5 py-1 rounded-lg text-xs font-bold border ' + colors.badge + ' shrink-0">' + item.verdict + '</span>' +
-          '</div>' +
-
-          '<div class="flex justify-between items-baseline pt-1">' +
-            '<div>' +
-              '<div class="text-xl sm:text-2xl font-black text-white mono">' + item.current + '</div>' +
-              '<span class="text-xs text-slate-400 font-medium block">Prior: ' + item.prev + '</span>' +
-              mtdHtml +
-            '</div>' +
-            '<div class="text-right">' +
-              '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ' + chgClass + '">' + chgIcon + chgStr + ' 1D</span>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="pt-1 space-y-1.5">' +
-            '<div class="flex justify-between items-center text-xs">' +
-              '<span class="text-slate-400 font-semibold">Valuation Score:</span>' +
-              '<strong class="mono font-bold text-sm ' + colors.text + '">' + item.score + ' / 100</strong>' +
-            '</div>' +
-            '<div class="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-800">' +
-              '<div class="h-full meter-fill ' + colors.bar + '" style="width: ' + item.score + '%"></div>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">' +
-            '<p class="text-xs text-slate-300 leading-relaxed">' + item.desc + '</p>' +
-            (chart ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2 py-1 rounded-lg bg-blue-600/15 hover:bg-blue-600/30 border border-blue-500/30 text-blue-400 text-[11px] font-bold inline-flex items-center gap-1" title="View on ' + chart.source + '"><i class="fa-solid fa-chart-line"></i> Chart</a>' : '') +
-          '</div>';
-
-        container.appendChild(card);
-      });
-    }
-
-    // Render 11 Macro Parameters (Desktop Table View)
-    function renderMacroDesktopTable(factors) {
-      var tbody = document.getElementById('macro-table-desktop');
-      if (!tbody || !factors) return;
-      tbody.innerHTML = '';
-
-      factors.forEach(function(item) {
-        var colors = getMeterColor(item.score);
-        var isPos = item.changePct > 0;
-        var isZero = item.changePct === 0;
-        var chgClass = isZero ? 'text-slate-400 bg-slate-800/60' : (isPos ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20' : 'text-rose-400 bg-rose-500/10 border border-rose-500/20');
-        var chgIcon = isZero ? '' : (isPos ? '<i class="fa-solid fa-arrow-up text-[10px] mr-1"></i>' : '<i class="fa-solid fa-arrow-down text-[10px] mr-1"></i>');
-        var chgStr = isZero ? '0.00%' : (isPos ? '+' + item.changePct + '%' : item.changePct + '%');
-        var chart = getMarketChartMeta(item);
-        var nameCellHtml = chart
-          ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5">' +
-              '<span>' + item.name + '</span>' +
-              '<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 opacity-80"></i>' +
-            '</a>'
-          : item.name;
-        var mtdLine = '';
-        if (item.mtdFormatted) {
-          var mtdPos = (item.mtdValue || 0) >= 0;
-          var mtdCls = mtdPos ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
-          mtdLine = '<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ' + mtdCls + '">' +
-            (item.mtdLabel || 'MTD') + (item.mtdSessions ? ' (' + item.mtdSessions + 'd)' : '') + ': <strong class="mono">' + item.mtdFormatted + '</strong>' +
-          '</span></div>';
-        }
-
-        var tr = document.createElement('tr');
-        tr.className = "hover:bg-slate-800/40 transition";
-        tr.innerHTML = 
-          '<td class="py-4 px-5 font-bold text-white">' +
-            '<div class="flex items-center gap-2.5">' +
-              '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + nameCellHtml +
-            '</div>' +
-            mtdLine +
-          '</td>' +
-          '<td class="py-4 px-4 text-slate-400 text-xs font-medium">' + item.category + '</td>' +
-          '<td class="py-4 px-4 text-right font-black text-white mono text-base">' + item.current + '</td>' +
-          '<td class="py-4 px-4 text-right text-slate-400 mono text-xs">' + item.prev + '</td>' +
-          '<td class="py-4 px-4 text-center">' +
-            '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ' + chgClass + '">' + chgIcon + chgStr + '</span>' +
-          '</td>' +
-          '<td class="py-4 px-5">' +
-            '<div class="flex items-center gap-2.5">' +
-              '<div class="flex-1 bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-800">' +
-                '<div class="h-full meter-fill ' + colors.bar + '" style="width: ' + item.score + '%"></div>' +
-              '</div>' +
-              '<span class="text-xs font-bold mono ' + colors.text + ' w-12 text-right shrink-0">' + item.score + '/100</span>' +
-            '</div>' +
-          '</td>' +
-          '<td class="py-4 px-4 text-center">' +
-            '<span class="px-2.5 py-1 rounded-lg text-xs font-bold border ' + colors.badge + '">' + item.verdict + '</span>' +
-          '</td>' +
-          '<td class="py-4 px-5 text-xs text-slate-300 leading-relaxed">' + item.desc + '</td>';
-
-        tbody.appendChild(tr);
-      });
-    }
-
-    // Render 5 Indices Hierarchy
-    function renderIndices(indices) {
-      var cardsContainer = document.getElementById('indices-cards-container');
-      var tbody = document.getElementById('indices-table-body');
-      if (!indices) return;
-
-      if (cardsContainer) {
-        cardsContainer.innerHTML = '';
-        indices.forEach(function(idx) {
-          var colors = getMeterColor(idx.score);
-          var chart = getMarketChartMeta(idx);
-          var idxNameHtml = chart
-            ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open ' + idx.name + ' live chart on ' + chart.source + '" class="text-xs font-extrabold text-slate-300 hover:text-blue-400 uppercase tracking-wider inline-flex items-center gap-1.5 min-w-0"><span class="truncate">' + idx.serial + '. ' + idx.name + '</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 shrink-0"></i></a>'
-            : '<span class="text-xs font-extrabold text-slate-300 uppercase tracking-wider truncate">' + idx.serial + '. ' + idx.name + '</span>';
-          var card = document.createElement('div');
-          card.className = "glass-card rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xl flex flex-col justify-between space-y-4 w-full";
-          card.innerHTML = 
-            '<div>' +
-              '<div class="flex justify-between items-start gap-1">' +
-                idxNameHtml +
-                '<span class="px-2 py-0.5 rounded-md text-xs font-bold border ' + colors.badge + ' shrink-0">' + idx.score + '/100</span>' +
-              '</div>' +
-              '<div class="mt-3">' +
-                '<div class="text-2xl font-black text-white mono">' + idx.close + '</div>' +
-                '<div class="text-xs font-bold ' + (idx.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400') + ' mt-1">' + (idx.changePct >= 0 ? '+' : '') + idx.changePct + '% 1D</div>' +
-              '</div>' +
-              '<div class="mt-4 pt-3 border-t border-slate-800/90 grid grid-cols-3 gap-1.5 text-center">' +
-                '<div class="p-1.5 rounded-lg bg-slate-900/60"><span class="text-slate-400 block text-[10px] font-semibold">P/E</span><strong class="mono text-xs text-white">' + idx.pe + '</strong></div>' +
-                '<div class="p-1.5 rounded-lg bg-slate-900/60"><span class="text-slate-400 block text-[10px] font-semibold">Yield Gap</span><strong class="mono text-xs text-white">' + idx.yieldGap + '</strong></div>' +
-                '<div class="p-1.5 rounded-lg bg-slate-900/60"><span class="text-slate-400 block text-[10px] font-semibold">Spread</span><strong class="mono text-xs text-white">' + idx.spread + '</strong></div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="p-2.5 rounded-xl bg-slate-900/90 text-xs font-bold text-center ' + colors.text + ' border border-slate-800/80">' +
-              idx.action +
-            '</div>';
-          cardsContainer.appendChild(card);
-        });
-      }
-
-      if (tbody) {
-        tbody.innerHTML = '';
-        indices.forEach(function(idx) {
-          var colors = getMeterColor(idx.score);
-          var chart = getMarketChartMeta(idx);
-          var idxCellHtml = chart
-            ? '<a href="' + chart.url + '" target="_blank" rel="noopener noreferrer" title="Open ' + idx.name + ' live chart on ' + chart.source + '" class="hover:text-blue-400 transition inline-flex items-center gap-1.5">' +
-                '<span>' + idx.serial + '. ' + idx.name + '</span>' +
-                '<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-400 opacity-80"></i>' +
-              '</a>'
-            : (idx.serial + '. ' + idx.name);
-          var tr = document.createElement('tr');
-          tr.className = "hover:bg-slate-800/40 transition";
-          tr.innerHTML = 
-            '<td class="py-4 px-5 font-bold text-white flex items-center gap-2">' +
-              '<span class="w-2.5 h-2.5 rounded-full ' + colors.bar + ' shrink-0"></span> ' + idxCellHtml +
-            '</td>' +
-            '<td class="py-4 px-4 text-right font-black text-white mono text-base">' + idx.close + '</td>' +
-            '<td class="py-4 px-4 text-right font-bold mono text-sm ' + (idx.score >= 60 ? 'text-emerald-400' : (idx.score <= 35 ? 'text-rose-400' : 'text-slate-200')) + '">' + idx.pe + '</td>' +
-            '<td class="py-4 px-4 text-right text-slate-300 mono text-xs">' + idx.pb + '</td>' +
-            '<td class="py-4 px-4 text-right text-slate-300 mono text-xs">' + idx.dy + '</td>' +
-            '<td class="py-4 px-4 text-right text-emerald-400 mono font-bold text-xs">' + idx.eps + '</td>' +
-            '<td class="py-4 px-4 text-right text-slate-300 mono text-xs">' + idx.yieldGap + '</td>' +
-            '<td class="py-4 px-4 text-right text-slate-300 mono text-xs">' + idx.spread + '</td>' +
-            '<td class="py-4 px-5">' +
-              '<div class="flex items-center gap-2.5">' +
-                '<div class="flex-1 bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-800">' +
-                  '<div class="h-full meter-fill ' + colors.bar + '" style="width: ' + idx.score + '%"></div>' +
-                '</div>' +
-                '<span class="text-xs font-bold mono ' + colors.text + ' w-12 text-right shrink-0">' + idx.score + '/100</span>' +
-              '</div>' +
-            '</td>' +
-            '<td class="py-4 px-4 text-center"><span class="px-2.5 py-1 rounded-lg text-xs font-bold border ' + colors.badge + '">' + idx.regime + '</span></td>' +
-            '<td class="py-4 px-5 text-xs text-slate-300 font-medium">' + idx.action + '</td>';
-          tbody.appendChild(tr);
-        });
-      }
-    }
-
-    function renderAllData(data) {
-      if (!data) return;
-
-      var lastDateEl = document.getElementById('lbl-last-date');
-      var dataDate = data.dataAsOfDate || data.lastDate || data.asOfDate || '--';
-      var prevDate = data.prevDate || '--';
-      var checkedAt = data.lastCheckedAt || data.updatedAt || 'Live Benchmarks';
-
-      if (lastDateEl) {
-        lastDateEl.innerText = dataDate;
-      }
-      var heroDateEl = document.getElementById('hero-data-date');
-      if (heroDateEl) heroDateEl.innerText = dataDate;
-
-      var prevDateEl = document.getElementById('lbl-prev-date');
-      if (prevDateEl) {
-        prevDateEl.innerText = prevDate;
-      }
-      var syncStatusEl = document.getElementById('lbl-sync-status');
-      if (syncStatusEl) {
-        syncStatusEl.innerHTML = '<i class="fa-solid fa-clock"></i> Last Checked: ' + checkedAt;
-      }
-
-      var liveTag = document.getElementById('lbl-live-tag');
-      if (liveTag) {
-        if (data.isLiveIntraday) liveTag.classList.remove('hidden');
-        else liveTag.classList.add('hidden');
-      }
-
-      var staleBanner = document.getElementById('stale-warning-banner');
-      if (staleBanner) {
-        if (data.isStale) {
-          staleBanner.classList.remove('hidden');
-          var stTxt = document.getElementById('stale-warning-text');
-          if (stTxt) stTxt.innerText = 'Data Warning: Latest recorded NSE session is ' + dataDate + ' (' + data.ageDays + ' days ago). Click Refresh Data to sync.';
-        } else {
-          staleBanner.classList.add('hidden');
-        }
-      }
-
-      var gaugeScoreEl = document.getElementById('gauge-score');
-      if (gaugeScoreEl && data.compositeScore !== undefined) {
-        gaugeScoreEl.innerText = data.compositeScore;
-      }
-      var gaugeVerdictEl = document.getElementById('gauge-verdict');
-      if (gaugeVerdictEl && data.compositeVerdict) {
-        gaugeVerdictEl.innerHTML = 
-          '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span> ' + data.compositeVerdict;
-      }
-      var heroDescEl = document.getElementById('hero-composite-desc');
-      if (heroDescEl && data.compositeDesc) {
-        heroDescEl.innerText = data.compositeDesc;
-      }
-
-      var factors = data.macroFactors || data.factors;
-      if (factors) {
-        renderMacroMobileCards(factors);
-        renderMacroDesktopTable(factors);
-      }
-      if (data.indices) {
-        renderIndices(data.indices);
-      }
-    }
-
     var MARKET_API_URL = 'https://script.google.com/macros/s/AKfycbwt7K6hbpNXjEqvFsf2vW9Q-zhXx9-ClapvCWX8znqGwLscmeoO7UH3FBwIp041jd2FpA/exec';
+    window.__MD_API_URL__ = 'https://script.google.com/macros/s/AKfycbwt7K6hbpNXjEqvFsf2vW9Q-zhXx9-ClapvCWX8znqGwLscmeoO7UH3FBwIp041jd2FpA/exec';
+    window.__MD_RAW_V2__ = 'https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_v2.json';
 
-    function triggerManualRefresh(isSilent) {
-      var btn = document.getElementById('btn-refresh');
-      var icon = document.getElementById('refresh-icon');
-      var text = document.getElementById('refresh-text');
-      var toast = document.getElementById('refresh-toast');
-      var toastMsg = document.getElementById('toast-msg');
+    (function() {
 
-      if (!isSilent && btn && icon && text) {
-        icon.classList.add('spinning');
-        text.innerText = "Syncing...";
-        btn.classList.add('opacity-75');
-        if (toast && toastMsg) {
-          toastMsg.innerText = "Fetching latest NSE & Google Sheets benchmarks...";
-          toast.classList.remove('opacity-0', 'translate-y-4');
-        }
+    let DATA = null;
+    let currentTab = 'barometer';
+    let macroFilter = 'all';
+    let radarGroup = 'all';
+    let diagFilter = 'ALL';
+    let radarViz = 'bars'; // 'bars' (phone-first default!) or 'quad'
+    let expandedCards = new Set();
+    let chartsRange = '5y'; // Single master timeframe for Tab 3!
+    let stockRange = '5y';  // Single master timeframe for Stock Charts!
+    let currentStockData = null;
+    let searchTimer = null;
+    let riskProfile = 'balanced';
+    let charts = {};
+
+    
+
+    function openGuideModal() { document.getElementById('guide-modal').classList.remove('hidden'); }
+    function closeGuideModal() { document.getElementById('guide-modal').classList.add('hidden'); }
+
+    // ---------- TABS ----------
+    function switchTab(tab) {
+      currentTab = tab;
+      ['barometer', 'radar', 'charts', 'stock', 'planner'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        const dbtn = document.getElementById('dtab-' + t);
+        if (dbtn) dbtn.className = t === tab
+          ? 'px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 pill-active cursor-pointer'
+          : 'px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 subcard txt-sub cursor-pointer';
+        const mbtn = document.getElementById('mtab-' + t);
+        if (mbtn) mbtn.className = t === tab
+          ? 'flex flex-col items-center justify-center py-1 rounded-xl bottom-nav-active'
+          : 'flex flex-col items-center justify-center py-1 rounded-xl txt-muted';
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (tab === 'radar') setTimeout(renderRadarVisual, 40);
+      if (tab === 'charts') setTimeout(renderAllLabCharts, 40);
+      if (tab === 'stock') {
+        if (!currentStockData) loadStockAnalysis('HDFCBANK');
+        else setTimeout(renderStockChartsAndPeers, 40);
+      }
+      if (tab === 'planner') renderPlanner();
+    }
+
+    function openIndexInCharts(name) {
+      const sel = document.getElementById('charts-index-select');
+      if (sel) sel.value = name;
+      switchTab('charts');
+    }
+
+    // ---------- HELPERS ----------
+    function scorePalette(score) {
+      if (score >= 70) return { bar: 'bg-emerald-500', txt: 'text-emerald-600', badge: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30' };
+      if (score >= 50) return { bar: 'bg-blue-500', txt: 'text-blue-600', badge: 'bg-blue-500/15 text-blue-700 border-blue-500/30' };
+      if (score >= 35) return { bar: 'bg-amber-500', txt: 'text-amber-600', badge: 'bg-amber-500/15 text-amber-700 border-amber-500/30' };
+      return { bar: 'bg-rose-500', txt: 'text-rose-600', badge: 'bg-rose-500/15 text-rose-700 border-rose-500/30' };
+    }
+
+    function diagPalette(code) {
+      const map = {
+        EARNINGS_VALUE: { bg: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/35', hex: '#10b981' },
+        SENTIMENT_DIP:  { bg: 'bg-amber-500/15 text-amber-700 border-amber-500/35',       hex: '#f59e0b' },
+        FAIR_COMPOUNDER:{ bg: 'bg-blue-500/15 text-blue-700 border-blue-500/35',          hex: '#3b82f6' },
+        SENTIMENT_FROTH:{ bg: 'bg-orange-500/15 text-orange-700 border-orange-500/35',    hex: '#f97316' },
+        VALUE_TRAP:     { bg: 'bg-rose-500/15 text-rose-700 border-rose-500/35',          hex: '#f43f5e' },
+      };
+      return map[code] || map.FAIR_COMPOUNDER;
+    }
+
+    function fmtINR(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+    function fmtCr(v) { return (v >= 0 ? '+₹' : '-₹') + Math.abs(Math.round(v)).toLocaleString('en-IN') + ' Cr'; }
+
+    function gapPillClass(gap) {
+      if (gap <= -8) return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30';
+      if (gap <= -2) return 'bg-teal-500/15 text-teal-700 border-teal-500/30';
+      if (gap < 7)   return 'bg-slate-500/10 txt-sub border-slate-400/30';
+      return 'bg-rose-500/15 text-rose-700 border-rose-500/30';
+    }
+
+    function buildSparklineSVG(values, colorHex, w = 82, h = 26, caption = '3M Trend') {
+      if (!values || values.length < 2) return '';
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const span = max - min || 1;
+      const pts = values.map((v, i) => {
+        const x = (i / (values.length - 1)) * (w - 4) + 2;
+        const y = h - 3 - ((v - min) / span) * (h - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const lastPt = pts.split(' ').pop().split(',');
+      return `<div class="flex flex-col items-end shrink-0">
+        <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="overflow-visible">
+          <polyline fill="none" stroke="${colorHex}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>
+          <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="2.6" fill="${colorHex}"/>
+        </svg>
+        <span class="text-[9px] font-bold txt-muted mt-0.5">${caption}</span>
+      </div>`;
+    }
+
+    function buildRangeBulletHTML(range, labelPrefix = 'Range', lowerIsGood = true) {
+      if (!range) return '';
+      const grad = lowerIsGood
+        ? 'linear-gradient(90deg, #10b981 0%, #3b82f6 50%, #f43f5e 100%)'
+        : 'linear-gradient(90deg, #f43f5e 0%, #3b82f6 50%, #10b981 100%)';
+
+      const spanTxt = range.span || '5Y';
+      let plainSummary = '';
+      if (lowerIsGood) {
+        const cheaperThan = 100 - range.pct;
+        if (cheaperThan >= 65) plainSummary = `Cheaper than ${cheaperThan}% of period`;
+        else if (cheaperThan <= 35) plainSummary = `Costlier than ${range.pct}% of period`;
+        else plainSummary = `Near typical level`;
+      } else {
+        if (range.pct >= 65) plainSummary = `Higher than ${range.pct}% of period`;
+        else if (range.pct <= 35) plainSummary = `Lower than ${100 - range.pct}% of period`;
+        else plainSummary = `Mid-range of period`;
       }
 
-      function finishOk(data, customMsg) {
-        if (data && data.status !== 'ERROR' && (data.macroFactors || data.factors)) {
-          INITIAL_DATA = data;
-          try { localStorage.setItem('mj_market_depth_live_v2', JSON.stringify(data)); } catch (ce) {}
-          renderAllData(data);
-        }
-        if (!isSilent && btn && icon && text) {
-          icon.classList.remove('spinning');
-          text.innerText = "Refresh Data";
-          btn.classList.remove('opacity-75');
-          if (toast && toastMsg) {
-            var dDate = (data && (data.dataAsOfDate || data.lastDate)) || (INITIAL_DATA && INITIAL_DATA.lastDate) || '';
-            toastMsg.innerText = customMsg || ("Synced! Market Data As Of: " + dDate);
-            setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 3500);
-          }
-        }
-      }
+      return `
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap justify-between items-center gap-1 text-[10px]">
+            <span class="font-extrabold txt-main">${labelPrefix} <span class="font-semibold txt-muted">(${spanTxt})</span></span>
+            <span class="font-extrabold ${lowerIsGood ? (range.pct <= 40 ? 'text-emerald-600' : (range.pct >= 65 ? 'text-rose-600' : 'text-blue-600')) : 'text-blue-600'}">${plainSummary}</span>
+          </div>
+          <div class="relative h-2.5 rounded-full overflow-visible my-1" style="background: ${grad}; opacity: 0.88;">
+            <div title="Typical Median: ${range.median}" style="left: ${range.medPos}%;" class="absolute -top-1 w-0.5 h-4 bg-slate-900 dark:bg-white rounded"></div>
+            <div title="Today" style="left: calc(${range.pos}% - 6px);" class="absolute -top-1 w-4 h-4 rounded-full bg-white border-[3px] border-slate-900 shadow-md"></div>
+          </div>
+          <div class="flex justify-between items-center text-[10px] txt-muted">
+            <span>Low: <strong class="mono txt-sub">${range.low}</strong></span>
+            <span><strong class="txt-main">│</strong> Typical <strong class="mono txt-sub">${range.median}</strong> &bull; <strong class="txt-main">●</strong> Today</span>
+            <span>High: <strong class="mono txt-sub">${range.high}</strong></span>
+          </div>
+        </div>
+      `;
+    }
 
-      function finishErr(errMsg) {
-        // Offline fallback ONLY if live fetch fails and nothing is rendered yet
-        if (!INITIAL_DATA) {
-          try {
-            var cached = JSON.parse(localStorage.getItem('mj_market_depth_live_v2') || 'null');
-            if (cached && (cached.macroFactors || cached.factors)) {
-              INITIAL_DATA = cached;
-              renderAllData(cached);
-            }
-          } catch (ce) {}
-        }
-        if (!isSilent && btn && icon && text) {
-          icon.classList.remove('spinning');
-          text.innerText = "Refresh Data";
-          btn.classList.remove('opacity-75');
-          if (toast && toastMsg) {
-            toastMsg.innerText = errMsg || ("Live sync unavailable — showing cached data as of " + ((INITIAL_DATA && INITIAL_DATA.lastDate) || '--'));
-            setTimeout(function() { toast.classList.add('opacity-0', 'translate-y-4'); }, 4000);
-          }
-        }
-      }
+    // ---------- TAB 1: MACRO BAROMETER ----------
+    function renderBarometer() {
+      document.getElementById('hdr-date').textContent = DATA.dataAsOfDate;
+      document.getElementById('hdr-prev').textContent = DATA.prevDate;
 
-      // 1. Inside Google Apps Script container
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(function(data) { finishOk(data); })
-          .withFailureHandler(function(err) { finishErr("Apps Script sync error: " + (err && err.message ? err.message : err)); })
-          .triggerFastMarketRefresh();
+      const sc = DATA.compositeScore;
+      document.getElementById('hero-score').textContent = sc;
+      setTimeout(() => {
+        document.getElementById('gauge-needle').setAttribute('transform', `rotate(${((sc / 100) * 180).toFixed(1)}, 130, 132)`);
+      }, 60);
+
+      const d1w = DATA.scoreDelta1w || 0, d1m = DATA.scoreDelta1m || 0;
+      document.getElementById('hero-deltas').innerHTML = `
+        <span class="px-2 py-0.5 rounded-full ${d1w >= 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'}">${d1w >= 0 ? '▲ +' : '▼ '}${d1w} vs 1W</span>
+        <span class="px-2 py-0.5 rounded-full ${d1m >= 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'}">${d1m >= 0 ? '▲ +' : '▼ '}${d1m} vs 1M</span>
+      `;
+
+      const pal = scorePalette(sc);
+      const vEl = document.getElementById('hero-verdict');
+      vEl.className = `inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-black border ${pal.badge}`;
+      vEl.innerHTML = `<span class="w-2 h-2 rounded-full ${pal.bar}"></span> ${DATA.compositeVerdict}`;
+      document.getElementById('hero-desc').textContent = DATA.compositeDesc;
+
+      const a = DATA.allocation;
+      ['lc', 'ms', 'bl', 'dc'].forEach((k, idx) => {
+        const val = [a.largeCap, a.midSmall, a.bullion, a.debtCash][idx];
+        const bar = document.getElementById('alloc-bar-' + k);
+        bar.style.width = val + '%'; bar.textContent = val + '%';
+        document.getElementById('alloc-' + k).textContent = val + '%';
+      });
+
+      const fs = DATA.flowsSummary;
+      document.getElementById('flow-pulse-box').innerHTML = `
+        <div class="flex justify-between"><span class="txt-muted">FII 20-Day Net:</span><strong class="mono ${fs.fii20d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtCr(fs.fii20d)}</strong></div>
+        <div class="flex justify-between"><span class="txt-muted">DII 20-Day Net:</span><strong class="mono ${fs.dii20d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtCr(fs.dii20d)}</strong></div>
+        <div class="flex justify-between pt-1 border-t" style="border-color: var(--border);"><span class="font-bold txt-main">Combined 20D Net:</span><strong class="mono ${fs.net20d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtCr(fs.net20d)}</strong></div>
+      `;
+
+      const top3 = getAllIndicesSorted('rank').slice(0, 3);
+      document.getElementById('hero-top-picks').innerHTML = top3.map((x, i) => `
+        <div onclick="MD2.jumpToRadarCard('${x.name}')" class="flex items-center justify-between gap-2 cursor-pointer hover:opacity-80">
+          <span class="font-bold txt-main truncate">${i+1}. ${x.diagIcon} ${x.name}</span>
+          <span class="mono text-[11px] font-extrabold text-emerald-600 shrink-0">${x.peGap5y > 0 ? '+' : ''}${x.peGap5y}% 5Y &bull; EPS ${x.epsGrowth1y >= 0 ? '+' : ''}${x.epsGrowth1y}%</span>
+        </div>
+      `).join('');
+
+      renderMacroCards();
+    }
+
+    function filterMacro(grp) {
+      macroFilter = grp;
+      ['all', 'flows', 'rates', 'bullion', 'valuation'].forEach(g => {
+        const btn = document.getElementById('mfilt-' + g);
+        if (btn) btn.className = g === grp
+          ? 'px-3 py-1.5 rounded-full font-bold border pill-active shrink-0 cursor-pointer'
+          : 'px-3 py-1.5 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer';
+      });
+      renderMacroCards();
+    }
+
+    function renderMacroCards() {
+      const grid = document.getElementById('macro-cards-grid');
+      const items = DATA.macroFactors.filter(m => macroFilter === 'all' || m.group === macroFilter || (macroFilter === 'valuation' && m.group === 'sentiment'));
+      grid.innerHTML = items.map(m => {
+        const pal = scorePalette(m.score);
+        const chgPos = m.changePct > 0, chgZero = m.changePct === 0;
+        const chgCls = chgZero ? 'subcard txt-muted' : (chgPos ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700');
+        const sparkColor = m.score >= 65 ? '#10b981' : (m.score >= 45 ? '#3b82f6' : '#f43f5e');
+        const newTag = m.isNew ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-indigo-500/15 text-indigo-600 uppercase">NEW</span>' : '';
+
+        return `
+          <div class="card rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-extrabold uppercase tracking-wider txt-muted flex items-center gap-1.5">${m.category} ${newTag}</div>
+                  <h3 class="text-sm font-extrabold txt-main truncate mt-0.5">${m.name}</h3>
+                </div>
+                <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0 ${pal.badge}">${m.score}/100</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 mt-2.5">
+                <div>
+                  <div class="text-xl font-black mono txt-main">${m.current}</div>
+                  <div class="flex items-center gap-1.5 mt-0.5">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${chgCls}">${chgPos ? '+' : ''}${m.changePct}% 1D</span>
+                    <span class="text-[11px] txt-muted">Prior: ${m.prev}</span>
+                  </div>
+                </div>
+                ${buildSparklineSVG(m.spark, sparkColor, 84, 28, m.sparkLabel || '3M Trend')}
+              </div>
+              ${m.subMetric ? `<div class="mt-2 px-2.5 py-1 rounded-lg subcard text-[11px] font-bold mono txt-sub">${m.subMetric}</div>` : ''}
+            </div>
+            <div class="space-y-2 pt-2 border-t" style="border-color: var(--border);">
+              ${m.range5y ? buildRangeBulletHTML(m.range5y, 'Range', m.lowerBetter) : `<div class="w-full h-2 rounded-full subcard overflow-hidden"><div class="h-full ${pal.bar}" style="width:${m.score}%"></div></div>`}
+              <div class="text-[11px] font-extrabold ${pal.txt}">${m.verdict}</div>
+              <p class="text-[11px] txt-muted leading-snug">${m.desc}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ---------- TAB 2: VALUE RADAR (REDESIGNED) ----------
+    function getAllIndicesSorted(sortBy) {
+      let list = [...DATA.coreIndices, ...DATA.sectorIndices];
+      if (sortBy === 'discount') list.sort((a, b) => a.peGap5y - b.peGap5y);
+      else if (sortBy === 'eps') list.sort((a, b) => b.epsGrowth1y - a.epsGrowth1y);
+      else if (sortBy === 'score') list.sort((a, b) => b.score - a.score);
+      else list.sort((a, b) => a.overallRank - b.overallRank);
+      return list;
+    }
+
+    function getFilteredRadarList() {
+      const sortBy = document.getElementById('radar-sort')?.value || 'rank';
+      return getAllIndicesSorted(sortBy).filter(x => {
+        if (radarGroup !== 'all' && x.group !== radarGroup) return false;
+        if (diagFilter !== 'ALL' && x.diagCode !== diagFilter) return false;
+        return true;
+      });
+    }
+
+    function setRadarGroup(g) {
+      radarGroup = g;
+      ['all', 'core', 'sector'].forEach(k => {
+        document.getElementById('rgrp-' + k).className = k === g
+          ? 'px-3.5 py-2 rounded-xl font-extrabold border pill-active cursor-pointer'
+          : 'px-3.5 py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer';
+      });
+      renderRadar();
+    }
+
+    function setDiagFilter(code) {
+      diagFilter = code;
+      ['ALL', 'EARNINGS_VALUE', 'SENTIMENT_DIP', 'FAIR_COMPOUNDER', 'SENTIMENT_FROTH', 'VALUE_TRAP'].forEach(k => {
+        document.getElementById('dfilt-' + k).className = k === code
+          ? 'px-2.5 py-1 rounded-full font-bold border pill-active shrink-0 cursor-pointer'
+          : 'px-2.5 py-1 rounded-full font-bold subcard txt-sub shrink-0 cursor-pointer';
+      });
+      renderRadar();
+    }
+
+    function setRadarViz(mode) {
+      radarViz = mode;
+      document.getElementById('rviz-bars').className = mode === 'bars' ? 'px-3 py-1.5 pill-active cursor-pointer' : 'px-3 py-1.5 subcard txt-sub cursor-pointer';
+      document.getElementById('rviz-quad').className = mode === 'quad' ? 'px-3 py-1.5 pill-active cursor-pointer' : 'px-3 py-1.5 subcard txt-sub cursor-pointer';
+      if (mode === 'bars') {
+        document.getElementById('radar-viz-title').innerHTML = '<i class="fa-solid fa-bars-staggered text-emerald-600"></i> Discount vs 5Y Typical P/E + 1Y EPS';
+        document.getElementById('radar-viz-sub').textContent = 'Green bars = cheaper than 5Y typical • Red bars = costlier. Tap any bar to open details.';
+      } else {
+        document.getElementById('radar-viz-title').innerHTML = '<i class="fa-solid fa-bullseye text-emerald-600"></i> Buy-Zone Quadrant (5Y Discount vs 1Y EPS)';
+        document.getElementById('radar-viz-sub').textContent = 'Top-Right (Green) = Cheap vs 5Y Typical + Strong 1Y Profit Growth. Tap any dot to open.';
+      }
+      renderRadarVisual();
+    }
+
+    function toggleCardExpand(name) {
+      if (expandedCards.has(name)) expandedCards.delete(name);
+      else expandedCards.add(name);
+      renderRadarCardsOnly();
+    }
+
+    function toggleExpandAll() {
+      const list = getFilteredRadarList();
+      const allOpen = list.every(x => expandedCards.has(x.name));
+      if (allOpen) expandedCards.clear();
+      else list.forEach(x => expandedCards.add(x.name));
+      document.getElementById('btn-expand-all').textContent = allOpen ? 'Expand All' : 'Collapse All';
+      renderRadarCardsOnly();
+    }
+
+    function jumpToRadarCard(name) {
+      if (currentTab !== 'radar') switchTab('radar');
+      setDiagFilter('ALL');
+      setRadarGroup('all');
+      expandedCards.add(name);
+      renderRadarCardsOnly();
+      setTimeout(() => {
+        const el = document.getElementById('rcard-' + name.replace(/[^a-zA-Z0-9]/g, '_'));
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('card-flash');
+          setTimeout(() => el.classList.remove('card-flash'), 1400);
+        }
+      }, 90);
+    }
+
+    function renderRadar() {
+      // 1. Instant 2-Second Verdict Strip (scoped by Core/Sector/All)
+      const scoped = getAllIndicesSorted('rank').filter(x => radarGroup === 'all' || x.group === radarGroup);
+      const buys = scoped.filter(x => x.diagCode === 'EARNINGS_VALUE');
+      const dips = scoped.filter(x => x.diagCode === 'SENTIMENT_DIP' || x.diagCode === 'FAIR_COMPOUNDER').slice(0, 4);
+      const avoids = scoped.filter(x => x.diagCode === 'VALUE_TRAP' || x.diagCode === 'SENTIMENT_FROTH');
+
+      const chipHTML = (arr, cls) => arr.length
+        ? arr.map(x => `<button onclick="MD2.jumpToRadarCard('${x.name}')" class="px-2 py-1 rounded-lg text-[11px] font-extrabold border ${cls} cursor-pointer hover:opacity-80">${x.name.replace('Nifty ', '')} <span class="mono opacity-80">${x.peGap5y > 0 ? '+' : ''}${x.peGap5y}%</span></button>`).join('')
+        : '<span class="text-[11px] txt-muted">None right now</span>';
+
+      document.getElementById('radar-verdict-strip').innerHTML = `
+        <div class="card rounded-2xl p-3 space-y-2 border-l-4 border-l-emerald-500">
+          <div class="text-[11px] font-black text-emerald-700 uppercase tracking-wide">🟢 Top Buys (Cheap + EPS Growth)</div>
+          <div class="flex flex-wrap gap-1.5">${chipHTML(buys, 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30')}</div>
+        </div>
+        <div class="card rounded-2xl p-3 space-y-2 border-l-4 border-l-amber-500">
+          <div class="text-[11px] font-black text-amber-700 uppercase tracking-wide">🟡 Steady / Stagger SIP</div>
+          <div class="flex flex-wrap gap-1.5">${chipHTML(dips, 'bg-amber-500/10 text-amber-700 border-amber-500/30')}</div>
+        </div>
+        <div class="card rounded-2xl p-3 space-y-2 border-l-4 border-l-rose-500">
+          <div class="text-[11px] font-black text-rose-700 uppercase tracking-wide">🔴 Avoid / Trim (Erosion or Froth)</div>
+          <div class="flex flex-wrap gap-1.5">${chipHTML(avoids, 'bg-rose-500/10 text-rose-700 border-rose-500/30')}</div>
+        </div>
+      `;
+
+      renderRadarCardsOnly();
+      if (currentTab === 'radar') renderRadarVisual();
+    }
+
+    function renderRadarCardsOnly() {
+      const list = getFilteredRadarList();
+      const cardsEl = document.getElementById('radar-cards-container');
+      if (!list.length) {
+        cardsEl.innerHTML = '<div class="card rounded-2xl p-6 text-center text-sm txt-muted col-span-2">No indices match this filter.</div>';
         return;
       }
 
-      // 2. GitHub Pages / Public Web execution: ALWAYS pull fresh current data with refresh=true & cache-buster!
-      var endpoint = MARKET_API_URL + '?json=true&refresh=true&t=' + Date.now();
-      fetch(endpoint)
-        .then(function(r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        })
-        .then(function(data) {
-          if (data && data.status === 'SUCCESS') {
-            finishOk(data);
-          } else {
-            throw new Error(data && data.message ? data.message : 'Invalid payload');
-          }
-        })
-        .catch(function(err) {
-          console.warn("Live Market API fetch error:", err);
-          finishErr("Could not reach live sheet API — displaying cached data.");
-        });
+      cardsEl.innerHTML = list.map(x => {
+        const dp = diagPalette(x.diagCode);
+        const pal = scorePalette(x.score);
+        const cardId = 'rcard-' + x.name.replace(/[^a-zA-Z0-9]/g, '_');
+        const isOpen = expandedCards.has(x.name);
+
+        return `
+          <div id="${cardId}" class="card rounded-2xl p-3.5 sm:p-4 space-y-2.5 transition">
+            <!-- COMPACT ALWAYS-VISIBLE HEADER (CLICK TO EXPAND) -->
+            <div onclick="MD2.toggleCardExpand('${x.name}')" class="cursor-pointer space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[10px] font-black mono shrink-0">#${x.overallRank}</span>
+                  <div class="min-w-0">
+                    <h4 class="text-sm sm:text-base font-black txt-main truncate">${x.name}</h4>
+                    <div class="text-[10px] txt-muted font-bold flex items-center gap-1.5">
+                      <span>P/E <strong class="mono txt-main">${x.pe}x</strong></span>
+                      <span>&bull;</span>
+                      <span>${x.close} (<span class="mono ${x.changePct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${x.changePct >= 0 ? '+' : ''}${x.changePct}%</span>)</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold border ${dp.bg}">${x.diagIcon} ${x.diagLabel}</span>
+                  <span class="px-2 py-1 rounded-xl bg-blue-600/10 text-blue-700 text-[10px] font-black mono">SIP ${x.sipMult}</span>
+                </div>
+              </div>
+
+              <!-- 1Y / 3Y / 5Y MEDIAN DISCOUNT COMPACT STRIP -->
+              <div class="grid grid-cols-3 gap-1.5 text-center">
+                <div class="rounded-xl py-1 px-1.5 border ${gapPillClass(x.peGap1y)}">
+                  <span class="text-[9px] font-bold opacity-80 block">vs 1Y Typical</span>
+                  <strong class="text-xs font-black mono">${x.peGap1y > 0 ? '+' : ''}${x.peGap1y}%</strong>
+                </div>
+                <div class="rounded-xl py-1 px-1.5 border ${gapPillClass(x.peGap3y)}">
+                  <span class="text-[9px] font-bold opacity-80 block">vs 3Y Typical</span>
+                  <strong class="text-xs font-black mono">${x.peGap3y > 0 ? '+' : ''}${x.peGap3y}%</strong>
+                </div>
+                <div class="rounded-xl py-1 px-1.5 border ${gapPillClass(x.peGap5y)}">
+                  <span class="text-[9px] font-bold opacity-80 block">vs 5Y Typical</span>
+                  <strong class="text-xs font-black mono">${x.peGap5y > 0 ? '+' : ''}${x.peGap5y}%</strong>
+                </div>
+              </div>
+
+              <!-- 1-LINE EPS vs SENTIMENT SUMMARY + EXPAND HINT -->
+              <div class="subcard rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bold">
+                  <span class="txt-muted">1Y Split:</span>
+                  <span class="mono ${x.ret1y >= 0 ? 'txt-main' : 'text-rose-600'}">Px ${x.ret1y >= 0 ? '+' : ''}${x.ret1y}%</span>
+                  <span>=</span>
+                  <span class="mono font-black ${x.epsGrowth1y >= 0 ? 'text-emerald-600' : 'text-rose-600'}">EPS ${x.epsGrowth1y >= 0 ? '+' : ''}${x.epsGrowth1y}%</span>
+                  <span class="mono font-bold ${x.peChange1y <= 0 ? 'text-blue-600' : 'text-orange-600'}">P/E ${x.peChange1y >= 0 ? '+' : ''}${x.peChange1y}%</span>
+                </div>
+                <span class="text-[10px] font-extrabold text-blue-600 shrink-0">
+                  ${isOpen ? 'Less ▲' : 'Details ▼'}
+                </span>
+              </div>
+            </div>
+
+            <!-- EXPANDABLE DEEP SECTION -->
+            ${isOpen ? `
+              <div class="pt-2.5 border-t space-y-3" style="border-color: var(--border);">
+                <div class="flex items-start justify-between gap-3">
+                  <p class="text-xs txt-sub leading-relaxed flex-1">${x.whyText}</p>
+                  ${buildSparklineSVG(x.spark3m, dp.hex, 78, 26, '3M Price')}
+                </div>
+
+                ${x.usePB ? `<div class="px-3 py-1.5 rounded-xl bg-purple-500/10 border border-purple-500/25 text-[11px] font-bold text-purple-700 flex justify-between">
+                  <span>P/B Cyclical Guardrail: Current ${x.pb}x vs 5Y Typical ${x.pbMed5y}x</span>
+                  <strong class="mono">${x.pbGap5y > 0 ? '+' : ''}${x.pbGap5y}%</strong>
+                </div>` : ''}
+
+                ${buildRangeBulletHTML(x.peRange5y, '5Y P/E Range', true)}
+
+                <div class="grid grid-cols-4 gap-1.5 text-center">
+                  <div class="subcard rounded-xl py-1.5 px-1">
+                    <div class="text-[9px] font-bold txt-muted uppercase">3M EPS</div>
+                    <div class="text-xs font-black mono ${x.epsGrowth3m >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${x.epsGrowth3m >= 0 ? '+' : ''}${x.epsGrowth3m}%</div>
+                  </div>
+                  <div class="subcard rounded-xl py-1.5 px-1">
+                    <div class="text-[9px] font-bold txt-muted uppercase">vs 200DMA</div>
+                    <div class="text-xs font-black mono ${x.vsDma200 >= 0 ? 'text-emerald-600' : 'text-amber-600'}">${x.vsDma200 >= 0 ? '+' : ''}${x.vsDma200}%</div>
+                  </div>
+                  <div class="subcard rounded-xl py-1.5 px-1">
+                    <div class="text-[9px] font-bold txt-muted uppercase">52W Drop</div>
+                    <div class="text-xs font-black mono txt-main">${x.drawdown52w}%</div>
+                  </div>
+                  <div class="subcard rounded-xl py-1.5 px-1">
+                    <div class="text-[9px] font-bold txt-muted uppercase">Score</div>
+                    <div class="text-xs font-black mono ${pal.txt}">${x.score}/100</div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[11px] txt-muted">P/B <strong class="mono txt-main">${x.pb}x</strong> &bull; DY <strong class="mono txt-main">${x.dy}</strong> &bull; Yield Gap <strong class="mono txt-main">${x.yieldGap}</strong></span>
+                  <button onclick="MD2.openIndexInCharts('${x.name}')" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold cursor-pointer hover:opacity-90">
+                    Open P/E &amp; EPS Charts &rarr;
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
     }
 
-    // Auto-Initialization: NEVER flash stale hardcoded dates; load current live data immediately!
-    window.addEventListener('DOMContentLoaded', function() {
-      updateSessionBadge();
+    // ---------- RADAR VISUAL: PHONE HORIZONTAL BARS (DEFAULT) OR QUADRANT ----------
+    function renderRadarVisual() {
+      const canvas = document.getElementById('radar-main-chart');
+      const wrap = document.getElementById('radar-chart-wrap');
+      if (!canvas || !wrap) return;
+      if (charts.radarMain) charts.radarMain.destroy();
 
-      var mcMob = document.getElementById('macro-cards-mobile');
-      if (mcMob && !INITIAL_DATA) {
-        mcMob.innerHTML = '<div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-center text-sm text-slate-400 font-semibold"><i class="fa-solid fa-arrows-rotate spinning mr-2 text-blue-400"></i>Loading current market benchmarks...</div>';
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const gridColor = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
+      const txtColor = isDark ? '#cbd5e1' : '#334155';
+      const list = getFilteredRadarList();
+
+      if (radarViz === 'bars') {
+        wrap.style.height = Math.max(230, list.length * 32 + 56) + 'px';
+        // Value = -peGap5y so Positive = Cheap/Discount (Right Green), Negative = Expensive/Premium (Left Red)
+        const vals = list.map(x => Number((-x.peGap5y).toFixed(1)));
+        const labels = list.map(x => x.name.replace('Nifty ', '').replace('Smallcap 250', 'Small 250').replace('Midcap 150', 'Mid 150'));
+        const colors = list.map(x => diagPalette(x.diagCode).hex + 'd9');
+
+        const barLabelPlugin = {
+          id: 'barEpsLabels',
+          afterDatasetsDraw(chart) {
+            const { ctx, chartArea } = chart;
+            const meta = chart.getDatasetMeta(0);
+            ctx.save();
+            ctx.font = '700 10px JetBrains Mono, monospace';
+            meta.data.forEach((bar, i) => {
+              const it = list[i];
+              const epsStr = `EPS ${it.epsGrowth1y >= 0 ? '+' : ''}${it.epsGrowth1y}%`;
+              const gapStr = `${it.peGap5y > 0 ? '+' : ''}${it.peGap5y}%`;
+              ctx.fillStyle = txtColor;
+              ctx.textBaseline = 'middle';
+              if (vals[i] >= 0) {
+                ctx.textAlign = 'left';
+                const xPos = Math.min(bar.x + 6, chartArea.right - 95);
+                ctx.fillText(`${gapStr} · ${epsStr}`, xPos, bar.y);
+              } else {
+                ctx.textAlign = 'right';
+                const xPos = Math.max(bar.x - 6, chartArea.left + 95);
+                ctx.fillText(`${gapStr} · ${epsStr}`, xPos, bar.y);
+              }
+            });
+            ctx.restore();
+          }
+        };
+
+        charts.radarMain = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{ data: vals, backgroundColor: colors, borderRadius: 6, barThickness: 18 }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            onClick: (evt, els) => { if (els.length) jumpToRadarCard(list[els[0].index].name); },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: c => {
+                    const it = list[c.dataIndex];
+                    return [
+                      `${it.diagIcon} ${it.name} (${it.diagLabel})`,
+                      `vs 5Y Typical P/E: ${it.peGap5y > 0 ? '+' : ''}${it.peGap5y}% (P/E ${it.pe}x)`,
+                      `1Y EPS Growth: ${it.epsGrowth1y >= 0 ? '+' : ''}${it.epsGrowth1y}% | 1Y P/E Chg: ${it.peChange1y >= 0 ? '+' : ''}${it.peChange1y}%`
+                    ];
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                title: { display: true, text: '← Costlier than 5Y Typical   |   Cheaper than 5Y Typical →', color: txtColor, font: { size: 10, weight: 'bold' } },
+                grid: { color: gridColor },
+                ticks: { color: txtColor, font: { size: 10 }, callback: v => (v > 0 ? '-' + v : '+' + Math.abs(v)) + '%' },
+                suggestedMin: -52, suggestedMax: 42
+              },
+              y: {
+                grid: { display: false },
+                ticks: { color: txtColor, font: { size: 11, weight: 'bold' } }
+              }
+            }
+          },
+          plugins: [barLabelPlugin]
+        });
+      } else {
+        wrap.style.height = '330px';
+        const points = list.map(item => ({
+          x: Number((-item.peGap5y).toFixed(1)),
+          y: item.epsGrowth1y,
+          r: item.group === 'core' ? 9 : 7,
+          item: item
+        }));
+
+        const quadrantPlugin = {
+          id: 'quadrantDecor',
+          beforeDraw(chart) {
+            const { ctx, chartArea, scales: { x, y } } = chart;
+            const x0 = x.getPixelForValue(0), y0 = y.getPixelForValue(0);
+            ctx.save();
+            ctx.fillStyle = isDark ? 'rgba(16,185,129,0.09)' : 'rgba(16,185,129,0.08)';
+            ctx.fillRect(x0, chartArea.top, chartArea.right - x0, y0 - chartArea.top);
+            ctx.fillStyle = isDark ? 'rgba(244,63,94,0.07)' : 'rgba(244,63,94,0.05)';
+            ctx.fillRect(chartArea.left, y0, x0 - chartArea.left, chartArea.bottom - y0);
+            ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.45)' : 'rgba(15,23,42,0.3)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x0, chartArea.top); ctx.lineTo(x0, chartArea.bottom);
+            ctx.moveTo(chartArea.left, y0); ctx.lineTo(chartArea.right, y0);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '800 10px Plus Jakarta Sans, sans-serif';
+            ctx.fillStyle = '#059669'; ctx.textAlign = 'right';
+            ctx.fillText('★ GOLDEN BUY ZONE', chartArea.right - 6, chartArea.top + 14);
+            ctx.fillStyle = '#ea580c'; ctx.textAlign = 'left';
+            ctx.fillText('COSTLY / FROTH', chartArea.left + 6, chartArea.top + 14);
+            ctx.restore();
+          },
+          afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            const meta = chart.getDatasetMeta(0);
+            ctx.save();
+            ctx.font = '700 10px Plus Jakarta Sans, sans-serif';
+            ctx.fillStyle = txtColor;
+            ctx.textAlign = 'center';
+            const placed = [];
+            meta.data.forEach((pt, idx) => {
+              const name = points[idx].item.name.replace('Nifty ', '').replace('Smallcap 250', 'Small').replace('Midcap 150', 'Mid');
+              let ly = pt.y - (points[idx].r + 4);
+              // Simple vertical nudge if overlapping another placed label
+              for (const p of placed) {
+                if (Math.abs(pt.x - p.x) < 42 && Math.abs(ly - p.y) < 12) ly = pt.y + points[idx].r + 12;
+              }
+              placed.push({ x: pt.x, y: ly });
+              ctx.fillText(name, pt.x, ly);
+            });
+            ctx.restore();
+          }
+        };
+
+        charts.radarMain = new Chart(canvas, {
+          type: 'bubble',
+          data: {
+            datasets: [{
+              data: points,
+              backgroundColor: points.map(p => diagPalette(p.item.diagCode).hex + 'cc'),
+              borderColor: points.map(p => p.item.vsDma200 >= 0 ? '#059669' : '#d97706'),
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            onClick: (evt, els) => { if (els.length) jumpToRadarCard(points[els[0].index].item.name); },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: c => {
+                    const it = c.raw.item;
+                    return [`${it.diagIcon} ${it.name}`, `vs 5Y Typical: ${it.peGap5y > 0 ? '+' : ''}${it.peGap5y}%`, `1Y EPS: ${it.epsGrowth1y >= 0 ? '+' : ''}${it.epsGrowth1y}%`];
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                title: { display: true, text: '← Costlier   |   vs 5Y Typical P/E (%)   |   Cheaper →', color: txtColor, font: { size: 10, weight: 'bold' } },
+                grid: { color: gridColor },
+                ticks: { color: txtColor, callback: v => (v > 0 ? '-' + v : '+' + Math.abs(v)) + '%' }
+              },
+              y: {
+                title: { display: true, text: '1Y EPS Growth (%)', color: txtColor, font: { size: 10, weight: 'bold' } },
+                grid: { color: gridColor },
+                ticks: { color: txtColor, callback: v => (v > 0 ? '+' : '') + v + '%' }
+              }
+            }
+          },
+          plugins: [quadrantPlugin]
+        });
       }
-      var mcDesk = document.getElementById('macro-table-desktop');
-      if (mcDesk && !INITIAL_DATA) {
-        mcDesk.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400 font-semibold"><i class="fa-solid fa-arrows-rotate spinning mr-2 text-blue-400"></i>Loading latest NSE, RBI, IBJA &amp; global benchmarks...</td></tr>';
+    }
+
+    // ---------- TAB 3: SYNCHRONIZED INDEX CHARTS ----------
+    function populateChartsSelector() {
+      const sel = document.getElementById('charts-index-select');
+      const all = [...DATA.coreIndices, ...DATA.sectorIndices];
+      sel.innerHTML = all.map(x => `<option value="${x.name}">${x.name} (${x.pe}x)</option>`).join('');
+    }
+
+    function setChartsRange(r) {
+      chartsRange = r;
+      ['1y', '3y', '5y'].forEach(k => {
+        document.getElementById('crng-' + k).className = k === r
+          ? 'px-3.5 py-2 pill-active cursor-pointer'
+          : 'px-3.5 py-2 subcard txt-sub cursor-pointer';
+      });
+      renderAllLabCharts();
+    }
+
+    function sliceByRange(arr) {
+      const n = chartsRange === '1y' ? 52 : (chartsRange === '3y' ? 156 : arr.length);
+      return arr.slice(-n);
+    }
+
+    function renderAllLabCharts() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const txtColor = isDark ? '#cbd5e1' : '#334155';
+      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.07)';
+
+      const selName = document.getElementById('charts-index-select').value;
+      const item = [...DATA.coreIndices, ...DATA.sectorIndices].find(x => x.name === selName) || DATA.coreIndices[0];
+      const pts = sliceByRange(item.peHist5y || []);
+      const startMY = pts.length ? pts[0].my : '';
+      const endMY = pts.length ? pts[pts.length - 1].my : '';
+      const rngLabel = `${chartsRange.toUpperCase()} (${startMY} – ${endMY})`;
+
+      document.getElementById('charts-master-window').innerHTML =
+        `Showing <strong class="text-blue-600">${item.name}</strong> &amp; Core Caps across <strong class="txt-main">${rngLabel}</strong>.`;
+
+      // --- CHART 1: P/E vs MEDIAN ---
+      const medVal = chartsRange === '1y' ? item.peMed1y : (chartsRange === '3y' ? item.peMed3y : item.peMed5y);
+      const gapVal = chartsRange === '1y' ? item.peGap1y : (chartsRange === '3y' ? item.peGap3y : item.peGap5y);
+      document.getElementById('c1-title').textContent = `${item.name} — P/E vs ${chartsRange.toUpperCase()} Typical Median`;
+      document.getElementById('c1-sub').textContent = `${rngLabel} • Dashed green line = Typical Median (${medVal}x). Below line = Cheaper.`;
+      const c1b = document.getElementById('c1-badge');
+      c1b.className = `px-2.5 py-1 rounded-xl text-[11px] font-extrabold border ${gapPillClass(gapVal)}`;
+      c1b.textContent = `${item.pe}x (${gapVal > 0 ? '+' : ''}${gapVal}% vs Med)`;
+
+      if (charts.peHist) charts.peHist.destroy();
+      charts.peHist = new Chart(document.getElementById('pe-history-chart'), {
+        type: 'line',
+        data: {
+          labels: pts.map(p => p.my),
+          datasets: [
+            {
+              label: `${item.name} P/E`,
+              data: pts.map(p => p.pe),
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.12)',
+              fill: true, borderWidth: 2.2, pointRadius: 0, tension: 0.2
+            },
+            {
+              label: `${chartsRange.toUpperCase()} Typical (${medVal}x)`,
+              data: pts.map(() => medVal),
+              borderColor: '#10b981', borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txtColor, font: { size: 11, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, maxTicksLimit: 6, autoSkip: true, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // --- CHART 2: PRICE vs TRAILING EPS (REBASED TO 100) ---
+      const basePx = pts[0]?.c || 1;
+      const baseEps = pts[0]?.eps || 1;
+      const pxSeries = pts.map(p => Number(((p.c / basePx) * 100).toFixed(1)));
+      const epsSeries = pts.map(p => Number(((p.eps / baseEps) * 100).toFixed(1)));
+      const endPxChg = Number((pxSeries[pxSeries.length - 1] - 100).toFixed(1));
+      const endEpsChg = Number((epsSeries[epsSeries.length - 1] - 100).toFixed(1));
+
+      document.getElementById('c2-title').textContent = `${item.name} — Price vs Profits (EPS) (${rngLabel})`;
+      document.getElementById('c2-badge').innerHTML =
+        `<span class="text-blue-600">Px ${endPxChg >= 0 ? '+' : ''}${endPxChg}%</span> &nbsp;|&nbsp; <span class="text-emerald-600">EPS ${endEpsChg >= 0 ? '+' : ''}${endEpsChg}%</span>`;
+
+      if (charts.pxEps) charts.pxEps.destroy();
+      charts.pxEps = new Chart(document.getElementById('price-vs-eps-chart'), {
+        type: 'line',
+        data: {
+          labels: pts.map(p => p.my),
+          datasets: [
+            { label: 'Index Price (Start=100)', data: pxSeries, borderColor: '#2563eb', borderWidth: 2.3, pointRadius: 0, tension: 0.2 },
+            { label: 'Trailing Profits / EPS (Start=100)', data: epsSeries, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, borderWidth: 2.3, pointRadius: 0, tension: 0.2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txtColor, font: { size: 11, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, maxTicksLimit: 6, autoSkip: true, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // --- CHART 3: CORE MARKET CAPS P/E COMPARISON (SYNCED TO SAME 1Y / 3Y / 5Y!) ---
+      const capsPts = sliceByRange(DATA.caps5y || []);
+      document.getElementById('c3-title').textContent = `Large vs Mid vs Small Cap P/E (${rngLabel})`;
+      if (charts.capsPe) charts.capsPe.destroy();
+      charts.capsPe = new Chart(document.getElementById('caps-pe-chart'), {
+        type: 'line',
+        data: {
+          labels: capsPts.map(p => p.my),
+          datasets: [
+            { label: 'Nifty 50', data: capsPts.map(p => p.n50), borderColor: '#2563eb', borderWidth: 2.2, pointRadius: 0, tension: 0.2 },
+            { label: 'Next 50', data: capsPts.map(p => p.nn50), borderColor: '#10b981', borderWidth: 2, pointRadius: 0, tension: 0.2 },
+            { label: 'Midcap 150', data: capsPts.map(p => p.mc150), borderColor: '#f59e0b', borderWidth: 2, pointRadius: 0, tension: 0.2 },
+            { label: 'Smallcap 250', data: capsPts.map(p => p.sc250), borderColor: '#f43f5e', borderWidth: 2, pointRadius: 0, tension: 0.2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txtColor, font: { size: 10, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, maxTicksLimit: 6, autoSkip: true, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // --- CHART 4: FII vs DII RECENT 15 SESSIONS ---
+      const fs = DATA.flowsSummary;
+      document.getElementById('flow-chart-kpis').innerHTML = `
+        <span class="px-2.5 py-1 rounded-xl subcard">5D Net: <strong class="mono ${fs.net5d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtCr(fs.net5d)}</strong></span>
+        <span class="px-2.5 py-1 rounded-xl subcard">20D Net: <strong class="mono ${fs.net20d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtCr(fs.net20d)}</strong></span>
+      `;
+      if (charts.flows) charts.flows.destroy();
+      charts.flows = new Chart(document.getElementById('flows-chart'), {
+        type: 'bar',
+        data: {
+          labels: fs.bars15d.map(b => b.d),
+          datasets: [
+            { label: 'FII (₹ Cr)', data: fs.bars15d.map(b => b.fii), backgroundColor: fs.bars15d.map(b => b.fii >= 0 ? '#10b981' : '#f43f5e'), borderRadius: 4 },
+            { label: 'DII (₹ Cr)', data: fs.bars15d.map(b => b.dii), backgroundColor: '#3b82f6', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: txtColor, font: { size: 11, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+    }
+
+    // ---------- TAB 4: STOCK ANALYZER ----------
+    function onStockSearchType(val) {
+      const box = document.getElementById('stock-autocomplete');
+      clearTimeout(searchTimer);
+      const q = (val || '').trim();
+      if (q.length < 2) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
       }
+      searchTimer = setTimeout(async () => {
+        try {
+          const json = await apiCallStockSearch(q);
+          const items = json.results || [];
+          if (!items.length) {
+            box.classList.add('hidden');
+            return;
+          }
+          box.innerHTML = items.map(it => `
+            <button type="button" onclick="MD2.pickAutocomplete('${it.url.replace(/'/g, '')}', '${it.symbol.replace(/'/g, '')}')" class="w-full px-4 py-2.5 text-left flex items-center justify-between hover:opacity-80 cursor-pointer">
+              <span class="text-xs sm:text-sm font-extrabold txt-main truncate">${it.name}</span>
+              <span class="px-2 py-0.5 rounded-md subcard text-[10px] font-black mono text-blue-600 shrink-0 ml-2">${it.symbol}</span>
+            </button>
+          `).join('');
+          box.classList.remove('hidden');
+        } catch (e) {
+          box.classList.add('hidden');
+        }
+      }, 220);
+    }
 
-      // Immediately fetch CURRENT live data from Google Sheets + Feed on EVERY page open & refresh!
-      triggerManualRefresh(true);
+    function pickAutocomplete(url, sym) {
+      document.getElementById('stock-search-input').value = sym;
+      document.getElementById('stock-autocomplete').classList.add('hidden');
+      loadStockAnalysis(url || sym);
+    }
 
-      // Live market auto-refresh during market hours (Mon-Fri 9:15 AM - 4:00 PM IST)
-      if (isMarketHours()) {
-        setInterval(function() {
-          triggerManualRefresh(true);
-        }, 60000);
+    document.addEventListener('click', (e) => {
+      const box = document.getElementById('stock-autocomplete');
+      const inp = document.getElementById('stock-search-input');
+      if (box && inp && !box.contains(e.target) && e.target !== inp) {
+        box.classList.add('hidden');
       }
     });
+
+    async function loadStockAnalysis(query) {
+      const q = (query || '').trim();
+      if (!q) return;
+      document.getElementById('stock-autocomplete').classList.add('hidden');
+      const statusBox = document.getElementById('stock-status-box');
+      const resWrap = document.getElementById('stock-result-wrap');
+
+      statusBox.classList.remove('hidden');
+      resWrap.classList.add('hidden');
+      statusBox.innerHTML = `
+        <div class="text-2xl text-blue-600"><i class="fa-solid fa-circle-notch fa-spin"></i></div>
+        <div class="text-sm font-extrabold txt-main">Fetching live financials, 5-year P/E &amp; industry peers for <span class="mono text-blue-600">${q.replace('/company/', '').split('/')[0]}</span>...</div>
+        <div class="text-xs txt-muted">Pulling official NSE/Screener data &amp; scoring across 5 quantitative pillars</div>
+      `;
+
+      try {
+        const d = await apiCallStockAnalyze(q);
+        if (!d || d.status !== 'SUCCESS') {
+          statusBox.innerHTML = `
+            <div class="text-2xl text-rose-600"><i class="fa-solid fa-circle-exclamation"></i></div>
+            <div class="text-sm font-extrabold txt-main">${(d && d.message) || 'Could not fetch stock data.'}</div>
+            <div class="text-xs txt-muted">Try typing an NSE symbol like HDFCBANK, RELIANCE, TCS, INFY, SBIN, ITC, HAL, or MARUTI.</div>
+          `;
+          return;
+        }
+        currentStockData = d;
+        document.getElementById('stock-search-input').value = d.symbol;
+        statusBox.classList.add('hidden');
+        resWrap.classList.remove('hidden');
+        renderStockResult(d);
+      } catch (err) {
+        statusBox.innerHTML = `
+          <div class="text-2xl text-amber-600"><i class="fa-solid fa-wifi"></i></div>
+          <div class="text-sm font-extrabold txt-main">Could not reach Live Stock Analyzer right now</div>
+          <div class="text-xs txt-muted">Please check your internet connection and tap Analyze again.</div>
+        `;
+      }
+    }
+
+    function fmtMCapCr(v) {
+      if (v === null || v === undefined) return '--';
+      if (v >= 100000) return '₹' + (v / 100000).toFixed(2) + ' Lakh Cr';
+      return '₹' + Math.round(v).toLocaleString('en-IN') + ' Cr';
+    }
+
+    function renderStockResult(d) {
+      const f = d.fundamentals;
+      const v = d.valuation;
+      const ps = d.peerSummary;
+      const dp = diagPalette(d.diagCode);
+
+      document.getElementById('st-symbol').textContent = d.symbol;
+      document.getElementById('st-industry').textContent = d.industry;
+      const diagEl = document.getElementById('st-diag-pill');
+      diagEl.className = `px-2 py-0.5 rounded-lg border ${dp.bg}`;
+      diagEl.textContent = `${d.diagIcon} ${d.diagLabel}`;
+
+      document.getElementById('st-name').textContent = d.name;
+      document.getElementById('st-cmp').textContent = f.cmp !== null ? '₹' + f.cmp.toLocaleString('en-IN') : '--';
+      document.getElementById('st-52w-drop').innerHTML = f.drawdown52w !== null
+        ? `<span class="${f.drawdown52w >= -8 ? 'text-emerald-600' : 'text-amber-600'}">${f.drawdown52w}% from 52W High (₹${f.high52w})</span>`
+        : '';
+      document.getElementById('st-mcap').textContent = 'MCap: ' + fmtMCapCr(f.mcap);
+
+      // Verdict box styling
+      const vcMap = {
+        emerald: 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700',
+        blue: 'bg-blue-500/12 border-blue-500/40 text-blue-700',
+        amber: 'bg-amber-500/12 border-amber-500/40 text-amber-700',
+        rose: 'bg-rose-500/12 border-rose-500/40 text-rose-700',
+      };
+      const vbox = document.getElementById('st-verdict-box');
+      vbox.className = `rounded-2xl p-3.5 sm:p-4 border sm:min-w-[260px] text-left sm:text-right space-y-1 ${vcMap[d.verdictColor] || vcMap.blue}`;
+      document.getElementById('st-score').textContent = d.score;
+      document.getElementById('st-verdict-lbl').textContent = d.verdict;
+      document.getElementById('st-action-plan').textContent = d.actionPlan;
+
+      // 5 Pillars
+      document.getElementById('st-pillars-grid').innerHTML = d.pillars.map(p => {
+        const pct = Math.round((p.score / p.max) * 100);
+        const barCol = pct >= 70 ? 'bg-emerald-500' : (pct >= 45 ? 'bg-blue-500' : 'bg-rose-500');
+        return `
+          <div class="subcard rounded-2xl p-3 space-y-1.5">
+            <div class="flex justify-between items-center text-[11px] font-extrabold">
+              <span class="txt-sub truncate">${p.name}</span>
+              <span class="mono txt-main shrink-0 ml-1">${p.score}/${p.max}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full ${barCol}" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('st-strengths').innerHTML = (d.strengths.length ? d.strengths : ['No major standout quantitative positives flagged.']).map(s => `<li>${s}</li>`).join('');
+      document.getElementById('st-watchouts').innerHTML = (d.watchouts.length ? d.watchouts : ['No critical quantitative red flags detected.']).map(w => `<li>${w}</li>`).join('');
+
+      // Valuation Pills
+      const px1y = v.price1y !== null ? `${v.price1y >= 0 ? '+' : ''}${v.price1y}%` : '--';
+      const eps1y = v.epsGrowth1y !== null ? `${v.epsGrowth1y >= 0 ? '+' : ''}${v.epsGrowth1y}%` : '--';
+      const pec1y = v.peChange1y !== null ? `${v.peChange1y >= 0 ? '+' : ''}${v.peChange1y}%` : '--';
+      document.getElementById('st-1y-split').textContent = `1Y Split: Px ${px1y} | Profit ${eps1y} | P/E ${pec1y}`;
+
+      const mkPill = (lbl, sub, gap) => {
+        if (gap === null || gap === undefined) return `<div class="subcard rounded-2xl p-2.5"><div class="text-[10px] txt-muted font-bold">${lbl}</div><div class="text-sm font-black mono txt-muted mt-0.5">--</div></div>`;
+        return `<div class="rounded-2xl p-2.5 border ${gapPillClass(gap)}">
+          <div class="text-[10px] font-bold opacity-80">${lbl} (${sub})</div>
+          <div class="text-base font-black mono mt-0.5">${gap > 0 ? '+' : ''}${gap}%</div>
+        </div>`;
+      };
+      document.getElementById('st-val-pills').innerHTML =
+        mkPill('vs 1Y Typical', v.peMed1y ? v.peMed1y + 'x' : '--', v.peGap1y) +
+        mkPill('vs 3Y Typical', v.peMed3y ? v.peMed3y + 'x' : '--', v.peGap3y) +
+        mkPill('vs 5Y Typical', v.peMed5y ? v.peMed5y + 'x' : '--', v.peGap5y) +
+        mkPill('vs Peers Med', ps.peerMedPe ? ps.peerMedPe + 'x' : '--', ps.peVsPeersPct);
+
+      document.getElementById('st-pe-range-box').innerHTML = v.peRange5y
+        ? buildRangeBulletHTML(v.peRange5y, '5Y P/E Range', true)
+        : '';
+
+      // Basic Fundamentals Grid
+      const tiles = [
+        ['Stock P/E', f.pe !== null ? f.pe + 'x' : '--'],
+        ['Price / Book', f.pb !== null ? f.pb + 'x' : '--'],
+        ['Book Value', f.bookValue !== null ? '₹' + f.bookValue : '--'],
+        ['ROE', f.roe !== null ? f.roe + '%' : '--'],
+        ['ROCE', f.roce !== null ? f.roce + '%' : '--'],
+        ['Div Yield', f.dy !== null ? f.dy + '%' : '--'],
+        ['Debt / Equity', d.isFinancial ? 'N/A (Fin)' : (f.debtEq !== null ? f.debtEq + 'x' : '--')],
+        ['vs 50-DMA', f.vsDma50 !== null ? (f.vsDma50 >= 0 ? '+' : '') + f.vsDma50 + '%' : '--'],
+        ['vs 200-DMA', f.vsDma200 !== null ? (f.vsDma200 >= 0 ? '+' : '') + f.vsDma200 + '%' : '--'],
+        ['52W High', f.high52w !== null ? '₹' + f.high52w : '--'],
+        ['52W Low', f.low52w !== null ? '₹' + f.low52w : '--'],
+        ['Market Cap', fmtMCapCr(f.mcap)],
+      ];
+      document.getElementById('st-fundamentals-grid').innerHTML = tiles.map(([k, val]) => `
+        <div class="subcard rounded-xl p-2.5">
+          <div class="text-[10px] font-bold txt-muted">${k}</div>
+          <div class="text-xs sm:text-sm font-black mono txt-main mt-0.5 truncate">${val}</div>
+        </div>
+      `).join('');
+
+      // Growth Table
+      const g = d.growth;
+      const gRow = (label, tbl, lastKey) => {
+        const fmt = x => x === null || x === undefined ? '--' : `<span class="${x >= 12 ? 'text-emerald-600' : (x < 0 ? 'text-rose-600' : 'txt-main')}">${x}%</span>`;
+        return `<tr>
+          <td class="py-2 px-2 text-left font-sans font-extrabold txt-main">${label}</td>
+          <td class="py-2 px-2">${fmt(tbl['10 Years'])}</td>
+          <td class="py-2 px-2">${fmt(tbl['5 Years'])}</td>
+          <td class="py-2 px-2">${fmt(tbl['3 Years'])}</td>
+          <td class="py-2 px-2">${fmt(tbl[lastKey])}</td>
+        </tr>`;
+      };
+      document.getElementById('st-growth-body').innerHTML =
+        gRow('Sales Growth', g.sales || {}, 'TTM') +
+        gRow('Profit Growth', g.profit || {}, 'TTM') +
+        gRow('Stock CAGR', g.cagr || {}, '1 Year') +
+        gRow('ROE', g.roe || {}, 'Last Year');
+
+      // Shareholding
+      const sh = d.shareholding || {};
+      document.getElementById('st-sh-qtr').textContent = sh.latestQtr ? `${sh.latestQtr} (vs ${sh.prevQtr || 'Prev'})` : '';
+      document.getElementById('st-sh-grid').innerHTML = ['Promoters', 'FIIs', 'DIIs', 'Public'].map(k => {
+        const it = sh[k];
+        if (!it || it.cur === null) return `<div class="subcard rounded-xl p-2"><div class="text-[10px] txt-muted font-bold">${k}</div><div class="text-xs font-black mono txt-muted">--</div></div>`;
+        const chgCol = it.chg > 0 ? 'text-emerald-600' : (it.chg < 0 ? 'text-rose-600' : 'txt-muted');
+        return `<div class="subcard rounded-xl p-2">
+          <div class="text-[10px] txt-muted font-bold">${k}</div>
+          <div class="text-sm font-black mono txt-main">${it.cur}%</div>
+          <div class="text-[10px] font-bold mono ${chgCol}">${it.chg > 0 ? '+' : ''}${it.chg}% QoQ</div>
+        </div>`;
+      }).join('');
+
+      // Peer Medians & Table
+      document.getElementById('st-peer-sub').textContent = `Industry: ${ps.industry} • Tap any company row to analyze that peer.`;
+      document.getElementById('st-peer-medians').innerHTML = `
+        <span class="px-2.5 py-1 rounded-xl subcard">Peer Med P/E: <strong class="mono text-blue-600">${ps.peerMedPe ?? '--'}x</strong></span>
+        <span class="px-2.5 py-1 rounded-xl subcard">Peer Qtr Profit: <strong class="mono text-emerald-600">${ps.peerMedProfitVar !== null ? (ps.peerMedProfitVar >= 0 ? '+' : '') + ps.peerMedProfitVar + '%' : '--'}</strong></span>
+      `;
+
+      document.getElementById('st-peers-body').innerHTML = (d.peers || []).map(p => {
+        const hl = p.isSelf ? 'bg-blue-500/12 font-black' : 'hover:opacity-80 cursor-pointer';
+        const clickAttr = p.isSelf ? '' : `onclick="MD2.loadStockAnalysis('${p.url}')"`;
+        const fmtPct = x => x === null || x === undefined ? '--' : `<span class="${x >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${x >= 0 ? '+' : ''}${x}%</span>`;
+        return `<tr ${clickAttr} class="${hl}">
+          <td class="py-2.5 px-3 txt-main font-extrabold">${p.isSelf ? '★ ' : ''}${p.name}</td>
+          <td class="py-2.5 px-2.5 text-right mono">${p.cmp !== null ? p.cmp.toLocaleString('en-IN') : '--'}</td>
+          <td class="py-2.5 px-2.5 text-right mono font-bold ${p.pe && ps.peerMedPe && p.pe < ps.peerMedPe ? 'text-emerald-600' : 'txt-main'}">${p.pe ?? '--'}</td>
+          <td class="py-2.5 px-2.5 text-right mono txt-sub">${p.mcap ? Math.round(p.mcap).toLocaleString('en-IN') : '--'}</td>
+          <td class="py-2.5 px-2.5 text-right mono font-bold">${fmtPct(p.qtrProfitVar)}</td>
+          <td class="py-2.5 px-2.5 text-right mono">${fmtPct(p.qtrSalesVar)}</td>
+          <td class="py-2.5 px-2.5 text-right mono">${p.roce !== null ? p.roce + '%' : '--'}</td>
+          <td class="py-2.5 px-2.5 text-right mono txt-sub">${p.dy !== null ? p.dy + '%' : '--'}</td>
+        </tr>`;
+      }).join('');
+
+      renderStockChartsAndPeers();
+    }
+
+    function setStockRange(r) {
+      stockRange = r;
+      ['1y', '3y', '5y'].forEach(k => {
+        document.getElementById('strng-' + k).className = k === r
+          ? 'px-3 py-1.5 pill-active cursor-pointer'
+          : 'px-3 py-1.5 subcard txt-sub cursor-pointer';
+      });
+      if (currentStockData) renderStockChartsAndPeers();
+    }
+
+    function renderStockChartsAndPeers() {
+      const d = currentStockData;
+      if (!d) return;
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const txtColor = isDark ? '#cbd5e1' : '#334155';
+      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.07)';
+
+      const nPts = stockRange === '1y' ? 52 : (stockRange === '3y' ? 156 : 999);
+      const pxPts = (d.pxChart || []).slice(-nPts);
+      const pePts = (d.peChart || []).slice(-nPts);
+
+      const startMY = pxPts.length ? pxPts[0].my : '';
+      const endMY = pxPts.length ? pxPts[pxPts.length - 1].my : '';
+      document.getElementById('st-chart-sub').textContent =
+        `${d.symbol} across ${stockRange.toUpperCase()} (${startMY} – ${endMY}).`;
+
+      // 1. Price vs DMA50 & DMA200
+      if (charts.stPx) charts.stPx.destroy();
+      charts.stPx = new Chart(document.getElementById('st-price-chart'), {
+        type: 'line',
+        data: {
+          labels: pxPts.map(p => p.my),
+          datasets: [
+            { label: 'Price (₹)', data: pxPts.map(p => p.price), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.09)', fill: true, borderWidth: 2.2, pointRadius: 0, tension: 0.15 },
+            { label: '50-DMA', data: pxPts.map(p => p.dma50 ?? null), borderColor: '#f59e0b', borderWidth: 1.5, borderDash: [4, 3], pointRadius: 0, fill: false },
+            { label: '200-DMA', data: pxPts.map(p => p.dma200 ?? null), borderColor: '#10b981', borderWidth: 1.8, pointRadius: 0, fill: false }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txtColor, font: { size: 10, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, maxTicksLimit: 5, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // 2. P/E vs Median
+      const medVal = stockRange === '1y' ? d.valuation.peMed1y : (stockRange === '3y' ? d.valuation.peMed3y : d.valuation.peMed5y);
+      if (charts.stPe) charts.stPe.destroy();
+      charts.stPe = new Chart(document.getElementById('st-pe-chart'), {
+        type: 'line',
+        data: {
+          labels: pePts.map(p => p.my),
+          datasets: [
+            { label: 'Stock P/E', data: pePts.map(p => p.pe), borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,0.1)', fill: true, borderWidth: 2.2, pointRadius: 0, tension: 0.15 },
+            { label: `${stockRange.toUpperCase()} Typical (${medVal ?? '--'}x)`, data: pePts.map(() => medVal), borderColor: '#10b981', borderDash: [6, 4], borderWidth: 1.8, pointRadius: 0, fill: false }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txtColor, font: { size: 10, weight: 'bold' } } } },
+          scales: {
+            x: { ticks: { color: txtColor, maxTicksLimit: 5, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+            y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      // 3. Peer P/E Bar Chart
+      const peerList = (d.peers || []).filter(p => p.pe && p.pe > 0 && p.pe < 250).slice(0, 8);
+      if (charts.stPeer) charts.stPeer.destroy();
+      if (peerList.length) {
+        charts.stPeer = new Chart(document.getElementById('st-peer-chart'), {
+          type: 'bar',
+          data: {
+            labels: peerList.map(p => p.name.length > 14 ? p.name.slice(0, 14) + '…' : p.name),
+            datasets: [{
+              label: 'P/E Ratio',
+              data: peerList.map(p => p.pe),
+              backgroundColor: peerList.map(p => p.isSelf ? '#2563eb' : (p.pe < (d.peerSummary.peerMedPe || 999) ? '#10b981aa' : '#94a3b8aa')),
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            onClick: (evt, els) => {
+              if (els.length) {
+                const picked = peerList[els[0].index];
+                if (!picked.isSelf) loadStockAnalysis(picked.url);
+              }
+            },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: txtColor, font: { size: 10, weight: 'bold' } }, grid: { display: false } },
+              y: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+    }
+
+    // ---------- TAB 5: DEPLOYMENT PLANNER ----------
+    function setRiskProfile(p) {
+      riskProfile = p;
+      ['conservative', 'balanced', 'growth'].forEach(k => {
+        document.getElementById('risk-' + k).className = k === p
+          ? 'py-2 rounded-xl font-extrabold border pill-active cursor-pointer'
+          : 'py-2 rounded-xl font-extrabold subcard txt-sub cursor-pointer';
+      });
+      renderPlanner();
+    }
+
+    function renderPlanner() {
+      const sip = parseInt(document.getElementById('inp-sip').value, 10) || 50000;
+      const ls = parseInt(document.getElementById('inp-ls').value, 10) || 0;
+      document.getElementById('lbl-sip-val').textContent = fmtINR(sip);
+      document.getElementById('lbl-ls-val').textContent = fmtINR(ls);
+
+      const base = DATA.allocation;
+      let lc = base.largeCap, ms = base.midSmall, bl = base.bullion, dc = base.debtCash;
+      if (riskProfile === 'conservative') { lc -= 5; ms -= 5; dc += 10; }
+      if (riskProfile === 'growth')       { lc += 5; ms += 5; dc -= 10; }
+
+      const gsrFactor = DATA.macroFactors.find(m => m.id === 'gsr');
+      const gsrVal = gsrFactor ? parseFloat(gsrFactor.current) : 80;
+      const bullionNote = gsrVal >= 80 ? `60% Silver / 40% Gold (GSR ${gsrVal.toFixed(1)} > 80)` : `60% Gold / 40% Silver`;
+      document.getElementById('planner-regime-note').innerHTML =
+        `Composite Macro Score <strong>${DATA.compositeScore}/100</strong> (${DATA.compositeVerdict}). Bullion tilted to <strong>${bullionNote}</strong>.`;
+
+      const buckets = [
+        { name: 'Large Cap (Nifty 50 / Next 50)', pct: lc, color: 'text-emerald-600', dot: 'bg-emerald-500' },
+        { name: 'Mid & Small Cap (Selective)', pct: ms, color: 'text-amber-600', dot: 'bg-amber-400' },
+        { name: `Bullion (${gsrVal >= 80 ? 'Silver Tilt' : 'Gold Core'})`, pct: bl, color: 'text-yellow-600', dot: 'bg-yellow-400' },
+        { name: 'Debt / Arbitrage / Dry Powder', pct: dc, color: 'text-blue-600', dot: 'bg-blue-500' },
+      ];
+      document.getElementById('planner-sip-grid').innerHTML = buckets.map(b => `
+        <div class="subcard rounded-2xl p-3.5">
+          <div class="text-[11px] font-bold txt-muted flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${b.dot}"></span>${b.name}</div>
+          <div class="text-lg font-black mono ${b.color} mt-1">${fmtINR((sip * b.pct) / 100)}</div>
+          <div class="text-[11px] txt-muted font-bold">${b.pct}% of Monthly SIP</div>
+        </div>
+      `).join('');
+
+      const t1 = DATA.compositeScore >= 65 ? 45 : (DATA.compositeScore >= 50 ? 35 : 20);
+      const t2 = 35, t3 = 100 - t1 - t2;
+      const tranches = [
+        { title: 'Tranche 1 — Deploy Now (Today)', pct: t1, trigger: 'Focus on 🟢 Earnings-Led Value indices/sectors', badge: 'bg-emerald-500/15 text-emerald-700' },
+        { title: 'Tranche 2 — Staggered Dip Reserve', pct: t2, trigger: 'Deploy on 4–6% Nifty pullback or over next 60 days', badge: 'bg-blue-500/15 text-blue-700' },
+        { title: 'Tranche 3 — Deep Correction Reserve', pct: t3, trigger: 'Park in Liquid/Arbitrage; deploy if Score ≥ 75 or -10% dip', badge: 'bg-amber-500/15 text-amber-700' }
+      ];
+      document.getElementById('planner-tranches').innerHTML = tranches.map(t => `
+        <div class="subcard rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs sm:text-sm font-extrabold txt-main">${t.title}</div>
+            <div class="text-[11px] txt-muted mt-0.5">${t.trigger}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-sm sm:text-base font-black mono txt-main">${fmtINR((ls * t.pct) / 100)}</div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-black ${t.badge}">${t.pct}%</span>
+          </div>
+        </div>
+      `).join('');
+
+      const top3 = getAllIndicesSorted('rank').slice(0, 3);
+      document.getElementById('planner-top3').innerHTML = top3.map((x, i) => `
+        <div onclick="MD2.jumpToRadarCard('${x.name}')" class="subcard rounded-2xl p-3 flex items-center justify-between gap-2 cursor-pointer hover:opacity-85">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black txt-main truncate">${i+1}. ${x.diagIcon} ${x.name} <span class="font-bold txt-muted">(${x.diagLabel})</span></div>
+            <div class="text-[11px] txt-muted">vs 5Y Typical: <strong class="mono text-emerald-600">${x.peGap5y > 0 ? '+' : ''}${x.peGap5y}%</strong> &bull; 1Y EPS: <strong class="mono text-blue-600">${x.epsGrowth1y >= 0 ? '+' : ''}${x.epsGrowth1y}%</strong></div>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-blue-600 text-white text-xs font-black mono shrink-0">SIP ${x.sipMult}</span>
+        </div>
+      `).join('');
+    }
+
+    // ---------- LIVE API HELPERS (Apps Script + Public CORS-Free Endpoints) ----------
+    function apiCallStockSearch(q) {
+      if (typeof google !== 'undefined' && google.script && google.script.run && google.script.run.apiStockSearch) {
+        return new Promise((resolve, reject) => {
+          google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).apiStockSearch(q);
+        });
+      }
+      return fetch(window.__MD_API_URL__ + '?action=stockSearch&q=' + encodeURIComponent(q)).then(r => r.json());
+    }
+
+    function apiCallStockAnalyze(q) {
+      if (typeof google !== 'undefined' && google.script && google.script.run && google.script.run.apiStockAnalyze) {
+        return new Promise((resolve, reject) => {
+          google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).apiStockAnalyze(q);
+        });
+      }
+      return fetch(window.__MD_API_URL__ + '?action=stockAnalyze&q=' + encodeURIComponent(q)).then(r => r.json());
+    }
+
+    async function fetchLiveMarketV2() {
+      const urls = [];
+      if (window.location.protocol.startsWith('http') && !window.location.hostname.includes('googleusercontent.com') && !window.location.hostname.includes('script.google.com')) {
+        urls.push('./data/market_depth_latest.json?t=' + Date.now());
+        urls.push('./data/market_depth_v2.json?t=' + Date.now());
+      }
+      urls.push('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_latest.json?t=' + Date.now());
+      urls.push(window.__MD_RAW_V2__ + '?t=' + Date.now());
+      for (const u of urls) {
+        try {
+          const r = await fetch(u, { cache: 'no-store' });
+          if (r.ok) {
+            const j = await r.json();
+            if (j && j.v2 && j.v2.status === 'SUCCESS') return j.v2;
+            if (j && j.status === 'SUCCESS' && j.coreIndices) return j;
+          }
+        } catch (e) {}
+      }
+      throw new Error('Could not load live market_depth_v2.json');
+    }
+
+    async function refreshMarketLive() {
+      const ic = document.getElementById('md-ref-icon');
+      if (ic) ic.classList.add('fa-spin');
+      try {
+        DATA = await fetchLiveMarketV2();
+        try { localStorage.setItem('md_v2_cache', JSON.stringify(DATA)); } catch (e) {}
+        renderBarometer();
+        renderRadar();
+        populateChartsSelector();
+        if (currentTab === 'charts') renderAllLabCharts();
+        renderPlanner();
+      } catch (e) {
+        console.warn(e);
+      } finally {
+        if (ic) ic.classList.remove('fa-spin');
+      }
+    }
+
+    async function boot() {
+      try {
+        const cached = JSON.parse(localStorage.getItem('md_v2_cache') || 'null');
+        if (cached && cached.status === 'SUCCESS') {
+          DATA = cached;
+          renderBarometer();
+          renderRadar();
+          populateChartsSelector();
+          renderPlanner();
+        }
+      } catch (e) {}
+      await refreshMarketLive();
+    }
+
+    window.addEventListener('DOMContentLoaded', boot);
   
 
+      // Auto-redraw Chart.js graphs when Master Hub toggles Light / Dark theme
+      new MutationObserver(function() {
+        if (!DATA) return;
+        if (currentTab === 'radar') renderRadarVisual();
+        if (currentTab === 'charts') renderAllLabCharts();
+        if (currentTab === 'stock' && currentStockData) renderStockChartsAndPeers();
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+      window.MD2 = { switchTab, openGuideModal, closeGuideModal, filterMacro, setRadarGroup, setRadarViz, renderRadar, toggleExpandAll, setDiagFilter, jumpToRadarCard, toggleCardExpand, openIndexInCharts, renderAllLabCharts, setChartsRange, loadStockAnalysis, onStockSearchType, pickAutocomplete, setStockRange, renderPlanner, setRiskProfile, refreshMarketLive };
+    })();
+    
 
     // -------------------------------------------------------------------------
     // PORTFOLIO HUB CONTROLLER & SCRIPTS
