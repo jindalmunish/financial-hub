@@ -1,15 +1,15 @@
 {
   "status": "SUCCESS",
-  "generatedAt": "16-Dec-2026 11:40:37 IST",
+  "generatedAt": "16-Dec-2026 13:04:50 IST",
   "shareAsOfDate": "16-Dec-2026",
   "mfAsOfDate": "15-Dec-2026",
   "stockPrices": {
-    "Reliance": 1256.0,
-    "HDFC Bank": 872.4,
-    "SBI": 1089.6,
-    "TCS": 2579.0,
-    "Nifty50 ETF": 293.97,
-    "Next 50 ETF": 791.18,
+    "Reliance": 1249.1,
+    "HDFC Bank": 873.3,
+    "SBI": 1079.5,
+    "TCS": 2576.0,
+    "Nifty50 ETF": 293.65,
+    "Next 50 ETF": 790.11,
     "Gold ETF": 106.63,
     "Liquid ETF": 1137.23
   },
