@@ -1,6 +1,6 @@
 {
   "status": "SUCCESS",
-  "generatedAt": "18-Dec-2026 23:25:05 IST",
+  "generatedAt": "19-Dec-2026 01:45:02 IST",
   "shareAsOfDate": "18-Dec-2026",
   "mfAsOfDate": "18-Dec-2026",
   "stockPrices": {
@@ -23,7 +23,7 @@
     "Invesco India Small Cap Fund": 59.78,
     "Kotak Multi Asset Allocation Fund": 15.681,
     "quant Multi Asset Allocation Fund": 172.0022,
-    "HDFC Aggressive Hybrid Fund - Direct Plan - Growth Option": 130.918,
+    "HDFC Aggressive Hybrid Fund - Direct Plan - Growth Option": 131.024,
     "ICICI Prudential Arbitrage Fund": 40.2746,
     "ICICI Prudential Gold ETF FOF": 39.6372,
     "ICICI Prudential Nifty 50 Index Fund": 272.4072,
@@ -44,7 +44,7 @@
     "145137": 59.78,
     "152065": 15.681,
     "120821": 172.0022,
-    "119062": 130.918,
+    "119062": 131.024,
     "120364": 40.2746,
     "120685": 39.6372,
     "120620": 272.4072,
