@@ -822,10 +822,11 @@
               Data As Of: <strong id="hdr-date" class="mono">Syncing...</strong>
             </span>
             <span class="txt-muted font-semibold hidden sm:inline">vs Prior: <strong id="hdr-prev" class="mono txt-main">--</strong></span>
+            <span id="hdr-checked" class="text-[11px] font-bold text-blue-600"></span>
           </div>
           <div class="flex items-center gap-1.5">
-            <button id="btn-md-refresh" onclick="MD2.refreshMarketLive()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer hover:opacity-90 shadow-sm">
-              <i id="md-ref-icon" class="fa-solid fa-arrows-rotate text-[11px]"></i><span>Refresh</span>
+            <button id="btn-md-refresh" onclick="MD2.refreshMarketLive(true)" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer hover:opacity-90 shadow-sm">
+              <i id="md-ref-icon" class="fa-solid fa-arrows-rotate text-[11px]"></i><span id="md-ref-lbl">Refresh</span>
             </button>
             <button onclick="MD2.openGuideModal()" class="w-8 h-8 rounded-xl subcard flex items-center justify-center text-sm cursor-pointer hover:opacity-80" title="How to Read">
               <i class="fa-solid fa-circle-question text-blue-600"></i>
@@ -3019,32 +3020,72 @@
       return fetch(window.__MD_API_URL__ + '?action=stockAnalyze&q=' + encodeURIComponent(q)).then(r => r.json());
     }
 
+    function parseMDDateMs(dStr) {
+      if (!dStr) return 0;
+      const m = String(dStr).trim().match(/^(\d{1,2})[\s-]([A-Za-z]{3})[\s-](\d{4})$/);
+      if (!m) return Date.parse(dStr) || 0;
+      const months = { jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11 };
+      const mi = months[m[2].toLowerCase()];
+      return mi !== undefined ? Date.UTC(parseInt(m[3], 10), mi, parseInt(m[1], 10)) : 0;
+    }
+
+    function fmtCheckedIST() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      return `${pad(now.getDate())}-${months[now.getMonth()]} ${pad(now.getHours())}:${pad(now.getMinutes())} IST`;
+    }
+
     async function fetchLiveMarketV2() {
+      const nonce = 't=' + Date.now() + '&r=' + Math.random().toString(36).slice(2, 8);
+      // 1. Inside Google Apps Script container: prefer server-side apiGetMarketV2() first (zero CORS, zero browser cache)
+      if (typeof google !== 'undefined' && google.script && google.script.run && google.script.run.apiGetMarketV2) {
+        try {
+          const gasV2 = await new Promise((resolve, reject) => {
+            google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).apiGetMarketV2();
+          });
+          if (gasV2 && gasV2.status === 'SUCCESS' && gasV2.coreIndices) return gasV2;
+        } catch (e) {}
+      }
+
       const urls = [];
       if (window.location.protocol.startsWith('http') && !window.location.hostname.includes('googleusercontent.com') && !window.location.hostname.includes('script.google.com')) {
-        urls.push('./data/market_depth_latest.json?t=' + Date.now());
-        urls.push('./data/market_depth_v2.json?t=' + Date.now());
+        urls.push('./data/market_depth_latest.json?' + nonce);
       }
-      urls.push('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_latest.json?t=' + Date.now());
-      urls.push(window.__MD_RAW_V2__ + '?t=' + Date.now());
+      urls.push('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_latest.json?' + nonce);
+      urls.push('https://jindalmunish.github.io/financial-hub/data/market_depth_latest.json?' + nonce);
+      urls.push(window.__MD_API_URL__ + '?action=marketV2&' + nonce);
+
+      let best = null;
       for (const u of urls) {
         try {
           const r = await fetch(u, { cache: 'no-store' });
           if (r.ok) {
             const j = await r.json();
-            if (j && j.v2 && j.v2.status === 'SUCCESS') return j.v2;
-            if (j && j.status === 'SUCCESS' && j.coreIndices) return j;
+            const cand = (j && j.v2 && j.v2.status === 'SUCCESS') ? j.v2 : ((j && j.status === 'SUCCESS' && j.coreIndices) ? j : null);
+            if (cand) {
+              if (!best || parseMDDateMs(cand.dataAsOfDate) > parseMDDateMs(best.dataAsOfDate)) {
+                best = cand;
+              }
+              // First fresh same-origin / raw hit with valid date is good enough unless older than 3 days
+              if (Date.now() - parseMDDateMs(best.dataAsOfDate) < 4 * 86400000) return best;
+            }
           }
         } catch (e) {}
       }
-      throw new Error('Could not load live market_depth_v2.json');
+      if (best) return best;
+      throw new Error('Could not load live Market Depth data');
     }
 
-    async function refreshMarketLive() {
+    async function refreshMarketLive(isManual) {
       const ic = document.getElementById('md-ref-icon');
+      const lbl = document.getElementById('md-ref-lbl');
+      const chkEl = document.getElementById('hdr-checked');
       if (ic) ic.classList.add('fa-spin');
+      if (lbl && isManual) lbl.textContent = 'Syncing...';
       try {
-        DATA = await fetchLiveMarketV2();
+        const fresh = await fetchLiveMarketV2();
+        DATA = fresh;
         window.__MD2_LIVE_DATA = DATA;
         try { localStorage.setItem('md_v2_cache', JSON.stringify(DATA)); } catch (e) {}
         renderBarometer();
@@ -3052,29 +3093,40 @@
         populateChartsSelector();
         if (currentTab === 'charts') renderAllLabCharts();
         renderPlanner();
+        if (chkEl) chkEl.textContent = '✓ Checked ' + fmtCheckedIST();
         if (typeof historyStack !== 'undefined' && historyStack[historyStack.length - 1] === 'deploy' && typeof renderPage === 'function') {
           renderPage('deploy');
         }
+        if (isManual && lbl) {
+          lbl.textContent = 'Synced ✓';
+          setTimeout(() => { if (lbl) lbl.textContent = 'Refresh'; }, 1800);
+        }
       } catch (e) {
-        console.warn(e);
+        console.warn('Live Market Depth refresh error:', e);
+        // Offline fallback ONLY if nothing is rendered yet
+        if (!DATA) {
+          try {
+            const cached = JSON.parse(localStorage.getItem('md_v2_cache') || 'null');
+            if (cached && cached.status === 'SUCCESS') {
+              DATA = cached;
+              window.__MD2_LIVE_DATA = DATA;
+              renderBarometer();
+              renderRadar();
+              populateChartsSelector();
+              renderPlanner();
+            }
+          } catch (ce) {}
+        }
+        if (chkEl) chkEl.textContent = '⚠ Offline / Cached';
+        if (lbl) lbl.textContent = 'Retry';
       } finally {
         if (ic) ic.classList.remove('fa-spin');
       }
     }
 
     async function boot() {
-      try {
-        const cached = JSON.parse(localStorage.getItem('md_v2_cache') || 'null');
-        if (cached && cached.status === 'SUCCESS') {
-          DATA = cached;
-          window.__MD2_LIVE_DATA = DATA;
-          renderBarometer();
-          renderRadar();
-          populateChartsSelector();
-          renderPlanner();
-        }
-      } catch (e) {}
-      await refreshMarketLive();
+      // NEVER flash stale localStorage dates before attempting live fetch!
+      await refreshMarketLive(false);
     }
 
     window.addEventListener('DOMContentLoaded', boot);
@@ -3363,8 +3415,6 @@
         rawData = data;
         populateDynamicSelectors(rawData);
         updatePPFToggleButtonUI();
-        updateHeaderMetrics();
-        renderPage(historyStack[historyStack.length - 1]);
         await syncClientSideLiveData(true);
         if (!isSilent) showLoading(false);
         return true;
@@ -3413,7 +3463,8 @@
         // Always refresh live quotes & Market Depth immediately, plus try live ledger in parallel
         await Promise.allSettled([
           syncClientSideLiveData(false),
-          fetchLivePortfolioDashboard(true)
+          fetchLivePortfolioDashboard(true),
+          (window.MD2 && window.MD2.refreshMarketLive) ? window.MD2.refreshMarketLive(false) : Promise.resolve()
         ]);
         showLoading(false);
       }
@@ -3451,13 +3502,26 @@
         let mfFeedNavs = {};
         let mfAsOfDate = '';
 
-        const [ghFeedRes, mdV2Res] = await Promise.all([
-          fetchWithTimeout('./data/live_quotes_latest.json?t=' + Date.now(), {}, 3500).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 3500).then(r => r.ok ? r.json() : null).catch(() => null)
+        const nonce = 't=' + Date.now() + '&r=' + Math.random().toString(36).slice(2, 8);
+        const isGasHost = window.location.hostname.includes('googleusercontent.com') || window.location.hostname.includes('script.google.com');
+        const quotesUrl = isGasHost
+          ? ('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/live_quotes_latest.json?' + nonce)
+          : ('./data/live_quotes_latest.json?' + nonce);
+        const mdLatestUrl = isGasHost
+          ? ('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_latest.json?' + nonce)
+          : ('./data/market_depth_latest.json?' + nonce);
+
+        const [ghFeedRes, mdLatestRes] = await Promise.all([
+          fetchWithTimeout(quotesUrl, { cache: 'no-store' }, 4000).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetchWithTimeout(mdLatestUrl, { cache: 'no-store' }, 4000).then(r => r.ok ? r.json() : null).catch(() => null)
         ]);
 
-        if (mdV2Res && mdV2Res.status === 'SUCCESS') {
+        const mdV2Res = (mdLatestRes && mdLatestRes.v2 && mdLatestRes.v2.status === 'SUCCESS')
+          ? mdLatestRes.v2
+          : ((mdLatestRes && mdLatestRes.status === 'SUCCESS' && mdLatestRes.coreIndices) ? mdLatestRes : null);
+        if (mdV2Res) {
           window.__MD2_LIVE_DATA = mdV2Res;
+          try { localStorage.setItem('md_v2_cache', JSON.stringify(mdV2Res)); } catch (e) {}
         }
         if (ghFeedRes && ghFeedRes.stockPrices) {
           stockPrices = Object.assign({}, ghFeedRes.stockPrices);
@@ -4048,12 +4112,18 @@
       const md = getLiveMarketDepthForDeploy();
       if (!md && !deployMdLoading) {
         deployMdLoading = true;
-        fetchWithTimeout('./data/market_depth_v2.json?t=' + Date.now(), {}, 4500)
+        const nonce = 't=' + Date.now() + '&r=' + Math.random().toString(36).slice(2, 8);
+        const isGasHost = window.location.hostname.includes('googleusercontent.com') || window.location.hostname.includes('script.google.com');
+        const mdUrl = isGasHost
+          ? ('https://raw.githubusercontent.com/jindalmunish/financial-hub/main/data/market_depth_latest.json?' + nonce)
+          : ('./data/market_depth_latest.json?' + nonce);
+        fetchWithTimeout(mdUrl, { cache: 'no-store' }, 4500)
           .then(r => r.ok ? r.json() : null)
           .then(d => {
             deployMdLoading = false;
-            if (d && d.status === 'SUCCESS') {
-              window.__MD2_LIVE_DATA = d;
+            const v2Obj = (d && d.v2 && d.v2.status === 'SUCCESS') ? d.v2 : ((d && d.status === 'SUCCESS' && d.coreIndices) ? d : null);
+            if (v2Obj) {
+              window.__MD2_LIVE_DATA = v2Obj;
               if (historyStack[historyStack.length - 1] === 'deploy') renderPage('deploy');
             }
           })
