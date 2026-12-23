@@ -1,20 +1,20 @@
 {
   "status": "SUCCESS",
-  "generatedAt": "23-Dec-2026 02:41:12 IST",
-  "shareAsOfDate": "22-Dec-2026",
+  "generatedAt": "23-Dec-2026 13:04:28 IST",
+  "shareAsOfDate": "23-Dec-2026",
   "mfAsOfDate": "22-Dec-2026",
   "stockPrices": {
-    "Reliance": 1235.0,
-    "HDFC Bank": 864.7,
-    "SBI": 1086.2,
-    "TCS": 2533.0,
-    "Nifty50 ETF": 290.45,
-    "Next 50 ETF": 777.08,
-    "Gold ETF": 105.01,
-    "Liquid ETF": 1138.31
+    "Reliance": 1228.3,
+    "HDFC Bank": 862.15,
+    "SBI": 1086.5,
+    "TCS": 2507.8,
+    "Nifty50 ETF": 290.4,
+    "Next 50 ETF": 777.33,
+    "Gold ETF": 105.43,
+    "Liquid ETF": 1138.5
   },
   "mfNavsByName": {
-    "Parag Parikh Flexi Cap Fund": 96.4192,
+    "Parag Parikh Flexi Cap Fund": 96.2368,
     "quant Small Cap Fund": 304.1845,
     "Mirae Asset Large and Midcap Fund": 161.012,
     "ICICI Prudential Mid Cap Fund": 331.69,
@@ -22,7 +22,7 @@
     "Axis Small Cap Fund": 137.82,
     "Invesco India Small Cap Fund": 58.84,
     "Kotak Multi Asset Allocation Fund": 15.425,
-    "quant Multi Asset Allocation Fund": 170.7454,
+    "quant Multi Asset Allocation Fund": 169.5641,
     "HDFC Aggressive Hybrid Fund - Direct Plan - Growth Option": 129.666,
     "ICICI Prudential Arbitrage Fund": 40.3988,
     "ICICI Prudential Gold ETF FOF": 39.1741,
@@ -35,7 +35,7 @@
     "SBI Nifty Next 50 Index Fund": 19.9571
   },
   "mfNavsByCode": {
-    "122639": 96.4192,
+    "122639": 96.2368,
     "120828": 304.1845,
     "112932": 161.012,
     "102528": 331.69,
@@ -43,7 +43,7 @@
     "125354": 137.82,
     "145137": 58.84,
     "152065": 15.425,
-    "120821": 170.7454,
+    "120821": 169.5641,
     "119062": 129.666,
     "120364": 40.3988,
     "120685": 39.1741,
