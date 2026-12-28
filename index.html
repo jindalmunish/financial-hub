@@ -3067,14 +3067,43 @@
               if (!best || parseMDDateMs(cand.dataAsOfDate) > parseMDDateMs(best.dataAsOfDate)) {
                 best = cand;
               }
-              // First fresh same-origin / raw hit with valid date is good enough unless older than 3 days
-              if (Date.now() - parseMDDateMs(best.dataAsOfDate) < 4 * 86400000) return best;
+              // Only short-circuit early if data is already from today/last 18h; otherwise compare raw GitHub too!
+              if (Date.now() - parseMDDateMs(best.dataAsOfDate) < 22 * 3600000) return best;
             }
           }
         } catch (e) {}
       }
       if (best) return best;
       throw new Error('Could not load live Market Depth data');
+    }
+
+    let _autoSyncDispatched = false;
+    function getISTTodayStr() {
+      const ist = new Date(Date.now() + (new Date().getTimezoneOffset() * 60000) + (5.5 * 3600000));
+      const pad = n => String(n).padStart(2, '0');
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      return {
+        day: ist.getDay(),
+        hhmm: ist.getHours() * 100 + ist.getMinutes(),
+        str: `${pad(ist.getDate())}-${months[ist.getMonth()]}-${ist.getFullYear()}`
+      };
+    }
+
+    async function maybeTriggerBehindSync(dataAsOfDate, isManual) {
+      const ist = getISTTodayStr();
+      const isWeekdayAfterClose = (ist.day >= 1 && ist.day <= 5 && ist.hhmm >= 1630);
+      if (!isWeekdayAfterClose || dataAsOfDate === ist.str) return;
+      if (_autoSyncDispatched && !isManual) return;
+      _autoSyncDispatched = true;
+      const chkEl = document.getElementById('hdr-checked');
+      try {
+        if (chkEl) chkEl.textContent = '⏳ Syncing today (' + ist.str + ')...';
+        const r = await fetch(window.__MD_API_URL__ + '?action=triggerSync' + (isManual ? '&force=true' : '') + '&t=' + Date.now(), { cache: 'no-store' });
+        const j = await r.json();
+        if (j && j.status === 'DISPATCHED') {
+          setTimeout(() => { refreshMarketLive(false); }, 35000);
+        }
+      } catch (e) {}
     }
 
     async function refreshMarketLive(isManual) {
@@ -3101,6 +3130,7 @@
           lbl.textContent = 'Synced ✓';
           setTimeout(() => { if (lbl) lbl.textContent = 'Refresh'; }, 1800);
         }
+        maybeTriggerBehindSync(DATA.dataAsOfDate, isManual);
       } catch (e) {
         console.warn('Live Market Depth refresh error:', e);
         // Offline fallback ONLY if nothing is rendered yet

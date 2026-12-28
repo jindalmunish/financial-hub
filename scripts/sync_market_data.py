@@ -177,25 +177,27 @@ def fetch_nifty_indices(days_back=14, symbols_map=None):
 
 
 def fetch_nse_fii_dii():
-    try:
-        s = requests.Session()
-        s.headers.update(HEADERS_BROWSER)
-        s.get("https://www.nseindia.com", timeout=10)
-        r = s.get("https://www.nseindia.com/api/fiidiiTradeReact", timeout=10)
-        if r.status_code == 200:
-            arr = r.json()
-            out = {"date": "", "fii": None, "dii": None}
-            for item in arr:
-                cat = str(item.get("category", "")).upper()
-                out["date"] = str(item.get("date", "")).strip()
-                if "FII" in cat or "FPI" in cat:
-                    out["fii"] = float(item["netValue"])
-                elif "DII" in cat:
-                    out["dii"] = float(item["netValue"])
-            if out["date"]:
-                return out
-    except Exception as e:
-        print(f"WARN NSE FII/DII: {e}")
+    for attempt in range(2):
+        try:
+            s = requests.Session()
+            s.headers.update(HEADERS_BROWSER)
+            s.get("https://www.nseindia.com", timeout=10)
+            r = s.get("https://www.nseindia.com/api/fiidiiTradeReact", timeout=10)
+            if r.status_code == 200:
+                arr = r.json()
+                out = {"date": "", "fii": None, "dii": None}
+                for item in arr:
+                    cat = str(item.get("category", "")).upper()
+                    out["date"] = str(item.get("date", "")).strip()
+                    if "FII" in cat or "FPI" in cat:
+                        out["fii"] = float(item["netValue"])
+                    elif "DII" in cat:
+                        out["dii"] = float(item["netValue"])
+                if out["date"] and (out["fii"] is not None or out["dii"] is not None):
+                    return out
+        except Exception as e:
+            print(f"WARN NSE FII/DII (try {attempt+1}): {e}")
+        time.sleep(1)
     return None
 
 
