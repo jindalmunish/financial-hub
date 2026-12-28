@@ -1,17 +1,17 @@
 {
   "status": "SUCCESS",
-  "generatedAt": "26-Dec-2026 02:30:34 IST",
-  "shareAsOfDate": "24-Dec-2026",
+  "generatedAt": "28-Dec-2026 14:02:05 IST",
+  "shareAsOfDate": "28-Dec-2026",
   "mfAsOfDate": "24-Dec-2026",
   "stockPrices": {
-    "Reliance": 1228.8,
-    "HDFC Bank": 859.8,
-    "SBI": 1092.0,
-    "TCS": 2474.9,
-    "Nifty50 ETF": 288.53,
-    "Next 50 ETF": 776.48,
-    "Gold ETF": 106.79,
-    "Liquid ETF": 1139.21
+    "Reliance": 1228.5,
+    "HDFC Bank": 856.25,
+    "SBI": 1097.0,
+    "TCS": 2472.2,
+    "Nifty50 ETF": 288.78,
+    "Next 50 ETF": 775.4,
+    "Gold ETF": 105.93,
+    "Liquid ETF": 1139.37
   },
   "mfNavsByName": {
     "Parag Parikh Flexi Cap Fund": 95.6431,
