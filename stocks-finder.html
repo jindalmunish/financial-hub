@@ -343,7 +343,8 @@
         <!-- COLUMN GROUP TOGGLE -->
         <div class="flex items-center gap-1.5 flex-wrap pt-1">
           <span class="text-[10px] font-extrabold uppercase txt-muted mr-1">Columns:</span>
-          <button data-cg="core" onclick="setColGroup('core')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold cursor-pointer pill-active">Core Overview</button>
+          <button data-cg="simple" onclick="setColGroup('simple')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold cursor-pointer pill-active">Simple View</button>
+          <button data-cg="core" onclick="setColGroup('core')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold txt-sub cursor-pointer">Core Overview</button>
           <button data-cg="val" onclick="setColGroup('val')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold txt-sub cursor-pointer">Valuation &amp; Growth</button>
           <button data-cg="qual" onclick="setColGroup('qual')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold txt-sub cursor-pointer">Quality, Cash &amp; Safety</button>
           <button data-cg="flow" onclick="setColGroup('flow')" class="cg-btn px-2.5 py-1 rounded-lg subcard text-[11px] font-extrabold txt-sub cursor-pointer">Ownership &amp; Technicals</button>
@@ -496,7 +497,7 @@
     let STOCK_MAP = {};
     let FILTERED = [];
     let CUR_VIEW = 'picks';
-    let CUR_COL_GROUP = 'core';
+    let CUR_COL_GROUP = 'simple';
     let CUR_PAGE = 1;
     let PAGE_SIZE = 50;
     let BUCKET_CHART = null;
@@ -651,7 +652,9 @@
                   <span class="text-sm font-black txt-main">${esc(s.sym)}</span>
                   ${bucketBadge(s.bucket)}
                   ${s.isLender ? '<span class="px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-700 text-[9px] font-black">LENDER</span>' : ''}
+                  ${s.isConglomerate ? '<span class="px-1 py-0.5 rounded bg-indigo-500/15 text-indigo-700 text-[9px] font-black">SOTP</span>' : ''}
                   ${s.isCyclical ? '<span class="px-1 py-0.5 rounded bg-orange-500/15 text-orange-700 text-[9px] font-black">CYCLICAL</span>' : ''}
+                  ${(s.corpAlerts && s.corpAlerts.some(a => a.pts > 0)) ? '<span class="px-1 py-0.5 rounded bg-rose-500/15 text-rose-700 text-[9px] font-black">ALERT</span>' : ''}
                 </div>
                 <div class="text-[11px] txt-muted truncate mt-0.5">${esc(s.name)}</div>
                 <div class="text-[10px] txt-sub mt-0.5 truncate">${esc(s.sector)}</div>
@@ -938,6 +941,18 @@
         { h: '52W DD', fn: s => `<span class="mono txt-muted">${fmtSigned(s.m.dd52w)}</span>` },
         { h: '1Y Ret', fn: s => `<span class="mono ${chgCls(s.m.p1y)}">${fmtSigned(s.m.p1y)}</span>` },
       ];
+      const simple = [
+        { h: 'CMP (₹)', fn: s => `<span class="mono font-bold txt-main">${fmtRs(s.cmp, 1)}</span>` },
+        { h: 'Score', fn: s => `<span class="px-2 py-0.5 rounded-lg font-black mono text-[11px] ${scoreColor(s.score)}">${s.score.toFixed(0)}/100</span>` },
+        { h: 'Safety', fn: s => riskBadge(s.risk, s.flagCnt) },
+        { h: 'Analyst Target', fn: s => s.recTotal >= 3 ? `<span class="mono font-black ${chgCls(s.ptUpside)}">${fmtRs(s.ptMean, 0)} (${fmtSigned(s.ptUpside, '%', 0)})</span> <span class="text-[9px] txt-muted">${fmt(s.recBuyPct, '%', 0)} Buy</span>` : `<span class="txt-muted text-[10px]">Few reports</span>` },
+        { h: 'P/E', fn: s => `<span class="mono font-bold">${fmt(s.m.pe, 'x', 1)}</span>` },
+        { h: 'PEG', fn: s => `<span class="mono ${s.m.peg && s.m.peg > 0 && s.m.peg <= 1.2 ? 'text-emerald-700 font-bold' : ''}">${fmt(s.m.peg, '', 2)}</span>` },
+        { h: 'Profit YoY', fn: s => `<span class="mono ${chgCls(s.m.epsYoy)}">${fmtSigned(s.m.epsYoy, '%', 0)}</span>` },
+        { h: '52W Low / High', fn: s => `<span class="mono text-[10px] txt-muted">${fmt(s.m.l52, '', 0)} – ${fmt(s.m.h52, '', 0)}</span>` },
+        { h: 'Key Note', fn: s => `<span class="text-[10px] font-semibold ${(s.corpAlerts && s.corpAlerts.some(a => a.pts > 0)) ? 'text-rose-700' : 'txt-sub'}">${esc((s.simple && s.simple.alert) ? s.simple.alert : 'No major alert').slice(0, 48)}</span>` },
+      ];
+      if (g === 'simple') return simple;
       if (g === 'val') return [core[0], core[1], core[3], core[4], ...val];
       if (g === 'qual') return [core[0], core[1], core[3], ...qual];
       if (g === 'flow') return [core[0], core[1], core[3], core[4], ...flow];
@@ -1152,6 +1167,50 @@
           <div><div class="txt-muted">3Y Profit CAGR</div><div class="mono font-black txt-main">${fmt(s.scr.scr_profit_3y, '%', 0)}</div></div>
         </div>` : '';
 
+      const pos52 = (m.h52 && m.l52 && m.h52 > m.l52 && s.cmp) ? Math.max(0, Math.min(100, ((s.cmp - m.l52) / (m.h52 - m.l52)) * 100)) : 50;
+      const simpleBox = s.simple ? `
+        <div class="rounded-2xl p-3.5 border border-blue-500/30 bg-blue-500/5 space-y-2">
+          <div class="text-xs font-black text-blue-700 flex items-center gap-1.5"><i class="fa-solid fa-lightbulb"></i> Simple Investor Snapshot (Plain English)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] txt-main">
+            <div><span class="txt-muted font-bold">Price Tag:</span> <strong>${esc(s.simple.price)}</strong></div>
+            <div><span class="txt-muted font-bold">Profit:</span> <strong>${esc(s.simple.profit)}</strong></div>
+            <div><span class="txt-muted font-bold">Cash / Safety:</span> <strong>${esc(s.simple.cash)}</strong></div>
+            <div><span class="txt-muted font-bold">Analysts:</span> <strong>${esc(s.simple.analyst)}</strong></div>
+          </div>
+          <div class="pt-1">
+            <div class="flex justify-between text-[10px] mono txt-muted mb-1"><span>52W Low ${fmtRs(m.l52, 0)}</span><span class="font-bold txt-main">Now ${fmtRs(s.cmp, 0)}</span><span>52W High ${fmtRs(m.h52, 0)}</span></div>
+            <div class="w-full h-2 rounded-full bg-slate-300/40 relative">
+              <div class="w-3 h-3 rounded-full bg-blue-600 border-2 border-white shadow absolute top-1/2 -translate-y-1/2 -translate-x-1/2" style="left:${pos52.toFixed(1)}%"></div>
+            </div>
+          </div>
+          <div class="text-[11px] ${(s.corpAlerts && s.corpAlerts.some(a => a.pts > 0)) ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}">
+            <i class="fa-solid ${(s.corpAlerts && s.corpAlerts.some(a => a.pts > 0)) ? 'fa-triangle-exclamation' : 'fa-circle-check'} mr-1"></i>${esc(s.simple.alert)}
+          </div>
+        </div>` : '';
+
+      const bankBox = s.bankInfo ? `
+        <div class="rounded-2xl p-3.5 border border-cyan-500/30 bg-cyan-500/5 space-y-2 text-[11px]">
+          <div class="flex items-center justify-between"><span class="text-xs font-black text-cyan-700"><i class="fa-solid fa-building-columns mr-1"></i>Verified Bank Health (${esc(s.bankInfo.asOf)})</span></div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div class="p-2 rounded-xl" style="background: var(--surface)"><div class="txt-muted">GNPA (Bad Loans)</div><div class="mono font-black txt-main">${s.bankInfo.gnpa !== null ? s.bankInfo.gnpa + '%' : '—'}</div></div>
+            <div class="p-2 rounded-xl" style="background: var(--surface)"><div class="txt-muted">NNPA (Net Bad)</div><div class="mono font-black txt-main">${s.bankInfo.nnpa !== null ? s.bankInfo.nnpa + '%' : '—'}</div></div>
+            <div class="p-2 rounded-xl" style="background: var(--surface)"><div class="txt-muted">NIM (Margin)</div><div class="mono font-black txt-main">${s.bankInfo.nim !== null ? s.bankInfo.nim + '%' : '—'}</div></div>
+            <div class="p-2 rounded-xl" style="background: var(--surface)"><div class="txt-muted">CASA (Low-Cost)</div><div class="mono font-black txt-main">${s.bankInfo.casa !== null ? s.bankInfo.casa + '%' : '—'}</div></div>
+            <div class="p-2 rounded-xl" style="background: var(--surface)"><div class="txt-muted">PCR (Buffer)</div><div class="mono font-black txt-main">${s.bankInfo.pcr !== null ? s.bankInfo.pcr + '%' : '—'}</div></div>
+          </div>
+          <div class="txt-sub">${esc(s.bankInfo.writeOffNote)}</div>
+        </div>` : '';
+
+      const alertBox = (s.corpAlerts && s.corpAlerts.length) ? `
+        <div class="rounded-2xl p-3.5 border border-rose-500/30 bg-rose-500/5 space-y-1.5 text-[11px]">
+          <div class="text-xs font-black text-rose-700"><i class="fa-solid fa-bell mr-1"></i>Corporate Events &amp; NSE Filings Watch</div>
+          ${s.corpAlerts.map(a => `
+            <div class="flex items-start justify-between gap-2 py-1 border-b last:border-b-0" style="border-color: var(--border)">
+              <div><strong class="txt-main">${esc(a.cat)}</strong> <span class="txt-muted mono text-[10px]">(${esc(a.date)})</span><div class="txt-sub">${esc(a.text)}</div></div>
+              <span class="mono text-[10px] font-black shrink-0 ${a.pts > 0 ? 'text-rose-700' : 'text-blue-600'}">${a.pts > 0 ? '+' + a.pts + ' risk' : 'INFO'}</span>
+            </div>`).join('')}
+        </div>` : '';
+
       document.getElementById('drawer-content').innerHTML = `
         <div class="flex items-start justify-between gap-2 pb-3 border-b" style="border-color: var(--border)">
           <div>
@@ -1159,12 +1218,17 @@
               <h2 class="text-xl font-black txt-main">${esc(s.sym)}</h2>
               ${bucketBadge(s.bucket)}
               ${s.isLender ? '<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 text-[9px] font-black">LENDER MODEL</span>' : ''}
+              ${s.isConglomerate ? '<span class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 text-[9px] font-black">CONGLOMERATE SOTP</span>' : ''}
             </div>
             <div class="text-xs font-bold txt-sub mt-0.5">${esc(s.name)}</div>
             <div class="text-[11px] txt-muted">${esc(s.sector)} &bull; ${esc(s.subInd)} &bull; Mcap ₹${fmt(s.mcap, '', 0)} Cr</div>
           </div>
           <button onclick="forceCloseDrawer()" class="w-9 h-9 rounded-xl subcard flex items-center justify-center txt-main cursor-pointer shrink-0"><i class="fa-solid fa-xmark"></i></button>
         </div>
+
+        ${simpleBox}
+        ${alertBox}
+        ${bankBox}
 
         <div class="grid grid-cols-3 gap-2.5 text-center">
           <div class="subcard rounded-2xl p-3">
