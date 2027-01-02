@@ -405,9 +405,19 @@
     .treemap-box { border-radius: 8px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; border: 1px solid rgba(255,255,255,0.08); flex-grow: 1; min-width: 140px; }
     .treemap-box:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
 
-    /* Loading overlay */
-    #loading { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.65); z-index: 1000; justify-content: center; align-items: center; flex-direction: column; gap: 12px; color: #fff; font-size: 16px; font-weight: 700; }
-    .spinner { width: 36px; height: 36px; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    /* Loading overlay with % Progress Bar & Live Countdown ETA */
+    #loading { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 1000; justify-content: center; align-items: center; flex-direction: column; padding: 16px; box-sizing: border-box; }
+    .loading-card { width: 100%; max-width: 390px; background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 18px; padding: 22px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); color: #f8fafc; text-align: left; }
+    .loading-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .loading-title { font-size: 14px; font-weight: 700; color: #f8fafc; line-height: 1.35; }
+    .loading-step { font-size: 11px; font-weight: 700; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px; }
+    .loading-meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .loading-pct { font-size: 24px; font-weight: 900; font-family: 'JetBrains Mono', monospace; color: #34d399; }
+    .loading-eta { font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #cbd5e1; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(148, 163, 184, 0.25); padding: 3px 9px; border-radius: 999px; }
+    .loading-bar-track { width: 100%; height: 10px; background: rgba(30, 41, 59, 0.95); border-radius: 999px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.18); }
+    .loading-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 55%, #10b981 100%); border-radius: 999px; transition: width 0.25s ease-out; }
+    .loading-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 11px; color: #94a3b8; }
+    .spinner { width: 32px; height: 32px; flex-shrink: 0; border: 3.5px solid rgba(255,255,255,0.16); border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.75s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     html, body {
@@ -1537,8 +1547,26 @@
       
 
   <div id="loading" style="display:none;">
-    <div class="spinner"></div>
-    <div id="loadingText">Loading Portfolio Data...</div>
+    <div class="loading-card">
+      <div class="loading-top">
+        <div class="spinner"></div>
+        <div style="min-width:0; flex:1;">
+          <div id="loadingStep" class="loading-step">Processing Task</div>
+          <div id="loadingText" class="loading-title">Loading Portfolio Data...</div>
+        </div>
+      </div>
+      <div class="loading-meta">
+        <div id="loadingPct" class="loading-pct">0%</div>
+        <div id="loadingEta" class="loading-eta">Est. ~4s left</div>
+      </div>
+      <div class="loading-bar-track">
+        <div id="loadingBarFill" class="loading-bar-fill"></div>
+      </div>
+      <div class="loading-foot">
+        <span id="loadingElapsed">Elapsed: 0.0s</span>
+        <span id="loadingStatusTag">Live Progress</span>
+      </div>
+    </div>
   </div>
 
   <!-- Top Brand Strip -->
@@ -1547,7 +1575,7 @@
       <div class="brand-icon">MJ</div>
       <div>
         <span>MJ Portfolio Hub</span>
-        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard &bull; <span id="appBuildVersion" style="opacity:0.8;">v2.5</span></div>
+        <div style="font-size:11px; font-weight:500; color:var(--text-muted);">Family Wealth & Investment Dashboard &bull; <span id="appBuildVersion" style="opacity:0.8;">v2.6</span></div>
       </div>
     </div>
     <div class="nav-actions">
@@ -3469,25 +3497,102 @@
       }
     }
 
-    function showLoading(show, text = 'Loading...') {
+    let _loadingTimer = null;
+    let _loadingHideTimer = null;
+    let _loadingState = { active: false, startTs: 0, estSec: 4, pct: 0 };
+
+    function _inferEstSeconds(text) {
+      const s = String(text || '').toLowerCase();
+      if (s.includes('audit') || s.includes('scanning entire') || s.includes('deduplicating')) return 9;
+      if (s.includes('reconcil') || s.includes('parsing')) return 7;
+      if (s.includes('sync') || s.includes('fetching')) return 5;
+      if (s.includes('deleting')) return 5;
+      return 4;
+    }
+
+    function _renderLoadingUI(pct, etaText, elapsedSec, stepLabel, text) {
+      const pctEl = document.getElementById('loadingPct');
+      const etaEl = document.getElementById('loadingEta');
+      const barEl = document.getElementById('loadingBarFill');
+      const elapEl = document.getElementById('loadingElapsed');
+      const stepEl = document.getElementById('loadingStep');
+      const txtEl = document.getElementById('loadingText');
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      if (pctEl) pctEl.textContent = clamped + '%';
+      if (barEl) barEl.style.width = clamped + '%';
+      if (etaEl && etaText !== undefined) etaEl.textContent = etaText;
+      if (elapEl && elapsedSec !== undefined) elapEl.textContent = 'Elapsed: ' + elapsedSec.toFixed(1) + 's';
+      if (stepEl && stepLabel) stepEl.textContent = stepLabel;
+      if (txtEl && text) txtEl.textContent = text;
+    }
+
+    function updateLoadingProgress(pct, text, stepLabel) {
+      if (!_loadingState.active) return;
+      _loadingState.pct = Math.max(_loadingState.pct, Math.min(99, pct));
+      const elapsedSec = (Date.now() - _loadingState.startTs) / 1000;
+      const remSec = Math.max(0.5, _loadingState.estSec - elapsedSec);
+      const etaStr = _loadingState.pct >= 99 ? 'Done!' : (elapsedSec < _loadingState.estSec ? `Est. ~${Math.ceil(remSec)}s left` : 'Finishing up...');
+      _renderLoadingUI(_loadingState.pct, etaStr, elapsedSec, stepLabel, text);
+    }
+
+    function showLoading(show, text = 'Loading...', estSeconds) {
       const el = document.getElementById('loading');
       if (!el) return;
-      const txtEl = document.getElementById('loadingText');
-      if (txtEl) txtEl.textContent = text;
-      el.style.display = show ? 'flex' : 'none';
+
+      if (_loadingHideTimer) { clearTimeout(_loadingHideTimer); _loadingHideTimer = null; }
+
+      if (show) {
+        const est = (typeof estSeconds === 'number' && estSeconds > 0) ? estSeconds : _inferEstSeconds(text);
+        if (!_loadingState.active) {
+          _loadingState = { active: true, startTs: Date.now(), estSec: est, pct: 8 };
+        } else {
+          _loadingState.estSec = Math.max(_loadingState.estSec, est);
+        }
+        el.style.display = 'flex';
+        _renderLoadingUI(_loadingState.pct, `Est. ~${Math.ceil(_loadingState.estSec)}s left`, (Date.now() - _loadingState.startTs) / 1000, 'In Progress', text);
+
+        if (_loadingTimer) clearInterval(_loadingTimer);
+        _loadingTimer = setInterval(() => {
+          if (!_loadingState.active) return;
+          const elapsed = (Date.now() - _loadingState.startTs) / 1000;
+          // Smooth asymptotic progress toward 92% based on estimated duration
+          const ratio = Math.min(1, elapsed / Math.max(1, _loadingState.estSec));
+          const targetPct = Math.min(92, Math.round(8 + (84 * (1 - Math.pow(1 - ratio, 1.6)))));
+          if (targetPct > _loadingState.pct) _loadingState.pct = targetPct;
+          const rem = _loadingState.estSec - elapsed;
+          const etaStr = rem > 0.6 ? `Est. ~${Math.ceil(rem)}s left` : 'Finishing up...';
+          _renderLoadingUI(_loadingState.pct, etaStr, elapsed);
+        }, 200);
+      } else {
+        if (_loadingTimer) { clearInterval(_loadingTimer); _loadingTimer = null; }
+        const wasActive = _loadingState.active && el.style.display !== 'none';
+        const elapsed = _loadingState.startTs ? (Date.now() - _loadingState.startTs) / 1000 : 0;
+        _loadingState.active = false;
+        if (wasActive) {
+          _renderLoadingUI(100, 'Complete ✓', elapsed, 'Done');
+          _loadingHideTimer = setTimeout(() => {
+            el.style.display = 'none';
+            _loadingHideTimer = null;
+          }, 180);
+        } else {
+          el.style.display = 'none';
+        }
+      }
     }
 
     async function triggerManualSync() {
-      showLoading(true, 'Syncing Live NAVs, NSE Prices & Market Depth...');
+      showLoading(true, 'Syncing live NSE quotes, AMFI NAVs & Market Depth...', 5);
+      updateLoadingProgress(15, 'Fetching latest NSE & AMFI price feeds...', 'Step 1 / 3');
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
           .withSuccessHandler((data) => {
+            updateLoadingProgress(90, 'Recalculating holdings & XIRR...', 'Step 3 / 3');
             rawData = data;
-            showLoading(false);
             populateDynamicSelectors(data);
             updatePPFToggleButtonUI();
             updateHeaderMetrics();
             renderPage(historyStack[historyStack.length - 1]);
+            showLoading(false);
           })
           .withFailureHandler((err) => {
             showLoading(false);
@@ -3495,19 +3600,29 @@
           })
           .triggerManualUpdate();
       } else {
-        // Always refresh live quotes & Market Depth immediately, plus try live ledger in parallel
+        // Step-tracked parallel sync: fast live quotes + Market Depth + live Sheet ledger check
+        let doneCount = 0;
+        const bump = (label) => {
+          doneCount++;
+          const pct = doneCount === 1 ? 45 : (doneCount === 2 ? 78 : 95);
+          updateLoadingProgress(pct, label, `Step ${Math.min(doneCount + 1, 3)} / 3`);
+        };
         await Promise.allSettled([
-          syncClientSideLiveData(false),
-          fetchLivePortfolioDashboard(true),
-          (window.MD2 && window.MD2.refreshMarketLive) ? window.MD2.refreshMarketLive(false) : Promise.resolve()
+          syncClientSideLiveData(true).finally(() => bump('Prices & NAVs updated — syncing ledger...')),
+          (window.MD2 && window.MD2.refreshMarketLive)
+            ? window.MD2.refreshMarketLive(false).finally(() => bump('Market Depth benchmarks synced...'))
+            : Promise.resolve().finally(() => bump('Benchmarks synced...')),
+          fetchLivePortfolioDashboard(true).finally(() => bump('Portfolio ledger reconciled...'))
         ]);
+        updateHeaderMetrics();
+        renderPage(historyStack[historyStack.length - 1]);
         showLoading(false);
       }
     }
 
     // Direct live quote refresh for GitHub Pages & Standalone environments (Zero hardcoded prices!)
     async function syncClientSideLiveData(isSilent) {
-      if (!isSilent) showLoading(true, 'Fetching live NAVs (AMFI), NSE Quotes & Market Depth...');
+      if (!isSilent) showLoading(true, 'Fetching live NAVs (AMFI), NSE Quotes & Market Depth...', 4);
       try {
         const mfCodes = {
           'HDFC Aggressive Hybrid Fund': 119062,
